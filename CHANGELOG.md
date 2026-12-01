@@ -8,6 +8,10 @@ stops when the section is missing.
 
 ## Unreleased
 
+## 0.4.2
+
+- Security updates of two libraries: cookie 0.18.3 (RUSTSEC-2026-0594) and url 2.5.9 (RUSTSEC-2026-0592). We found no way to reach either problem in Unstrung, but the fixed versions are now in the app.
+
 ## 0.4.1
 
 - Memory no longer saves half a fact. Before, when the model ran out of room in the middle of a fact, the Memory panel could show a cut fact such as "Kai's", and later replies saw it too.
