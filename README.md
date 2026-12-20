@@ -115,12 +115,6 @@ Open an issue at [github.com/Codex-Crusader/unstrung/issues](https://github.com/
 
 To report a security bug, do not open a public issue. Use GitHub private vulnerability reporting: open the Security tab of this repository and click Report a vulnerability. [SECURITY.md](SECURITY.md) has the full policy: what Unstrung protects, what it sends over the network, and what it does not protect.
 
-## Support Unstrung
-
-Unstrung is free. If you like it and you are in India, you can send a tip with any UPI app. Scan the code, or pay to `bhargavaramkrishnapur-1@okaxis`. Before you pay, make sure that the app shows the name Bhargavaram Krishnapur.
-
-<img src="assets/upi-qr.png" alt="UPI QR code to pay bhargavaramkrishnapur-1@okaxis" width="280">
-
 ## License
 
 MIT. Copyright Bhargavaram Krishnapur. See [LICENSE](LICENSE).
