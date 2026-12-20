@@ -27,7 +27,7 @@ pub struct Gpu {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Hardware {
-    /// The GPU with the most dedicated memory, if any.
+    /// The best GPU for the engines, if any. See `rank`.
     pub gpu: Option<Gpu>,
     pub ram_bytes: u64,
     /// Free space on the drive of the models folder.
@@ -41,7 +41,11 @@ pub struct Hardware {
 impl Hardware {
     /// Runs the full check. `models` is the models folder, for the free space.
     pub fn check(models: &Path) -> Self {
-        let gpu = gpus().into_iter().max_by_key(|g| g.vram_bytes);
+        let found = gpus();
+        for g in &found {
+            log::info!("graphics card: {}, {} MB", g.name, g.vram_bytes >> 20);
+        }
+        let gpu = found.into_iter().max_by_key(rank);
         let mut system = sysinfo::System::new();
         system.refresh_memory();
         let ram_bytes = system.total_memory();
@@ -86,6 +90,29 @@ fn usable(gpu: &Gpu) -> bool {
     matches!(gpu.vendor.as_str(), "NVIDIA" | "AMD")
 }
 
+/// Integrated graphics can report more memory than a small dedicated card,
+/// because they count shared RAM. So memory decides only between equals.
+fn rank(gpu: &Gpu) -> (bool, bool, u64) {
+    // AMD names its integrated chips "... Graphics", for example
+    // "AMD Radeon 780M Graphics", and its cards "AMD Radeon RX 7600".
+    let integrated = gpu
+        .name
+        .trim_end()
+        .to_ascii_lowercase()
+        .ends_with("graphics");
+    (usable(gpu), !integrated, gpu.vram_bytes)
+}
+
+/// A memory size from the registry. Drivers store it as a QWORD, a DWORD or
+/// plain bytes, all with the low byte first.
+#[cfg(windows)]
+fn size_from(bytes: &[u8]) -> u64 {
+    if bytes.len() > 8 {
+        return 0;
+    }
+    bytes.iter().rev().fold(0, |n, b| n << 8 | u64::from(*b))
+}
+
 fn vendor_name(id: &str) -> String {
     match id.to_ascii_lowercase().as_str() {
         "10de" => "NVIDIA".into(),
@@ -124,13 +151,15 @@ fn gpus() -> Vec<Gpu> {
             if !device.to_ascii_lowercase().starts_with("pci\\") {
                 return None;
             }
-            let vram = key
-                .get_value::<u64, _>("HardwareInformation.qwMemorySize")
-                .or_else(|_| {
-                    key.get_value::<u32, _>("HardwareInformation.MemorySize")
-                        .map(u64::from)
-                })
-                .unwrap_or_default();
+            let vram = [
+                "HardwareInformation.qwMemorySize",
+                "HardwareInformation.MemorySize",
+            ]
+            .iter()
+            .filter_map(|name| key.get_raw_value(name).ok())
+            .map(|value| size_from(&value.bytes))
+            .find(|size| *size > 0)
+            .unwrap_or_default();
             Some(Gpu {
                 name: key.get_value("DriverDesc").unwrap_or_default(),
                 vendor: vendor_of(&device).unwrap_or_default(),
@@ -215,6 +244,44 @@ mod tests {
         assert_eq!(tier(None, 16), Tier::Basic);
         assert!(Hardware::from_parts(None, GIB * 4, 0, true).below_minimum);
         assert!(!Hardware::from_parts(None, GIB * 8, 0, true).below_minimum);
+    }
+
+    #[test]
+    fn a_dedicated_card_wins_over_integrated_graphics() {
+        let card = |name: &str, vendor: &str, gib: u64| Gpu {
+            name: name.into(),
+            vendor: vendor.into(),
+            vram_bytes: GIB * gib,
+            driver: String::new(),
+        };
+        let best = |cards: &[Gpu]| cards.iter().cloned().max_by_key(rank).unwrap().name;
+        let rtx = card("NVIDIA GeForce RTX 3050 Laptop GPU", "NVIDIA", 4);
+        let rtx_unknown = card("NVIDIA GeForce RTX 3050 Laptop GPU", "NVIDIA", 0);
+        let rx = card("AMD Radeon RX 6500M", "AMD", 4);
+        let arc = card("Intel(R) Arc(TM) Graphics", "Intel", 16);
+        let apu = card("AMD Radeon(TM) 780M Graphics", "AMD", 8);
+        for dedicated in [&rtx, &rtx_unknown, &rx] {
+            for integrated in [&arc, &apu] {
+                for pair in [[dedicated, integrated], [integrated, dedicated]] {
+                    assert_eq!(best(&pair.map(Clone::clone)), dedicated.name);
+                }
+            }
+        }
+        // Between two cards, and for a chip that is alone, nothing changes.
+        assert_eq!(
+            best(&[card("AMD Radeon RX 7800 XT", "AMD", 16), rtx]),
+            "AMD Radeon RX 7800 XT"
+        );
+        assert_eq!(best(std::slice::from_ref(&apu)), apu.name);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn memory_sizes_in_every_registry_form() {
+        assert_eq!(size_from(&(8 * GIB).to_le_bytes()), 8 * GIB);
+        assert_eq!(size_from(&0x8000_0000u32.to_le_bytes()), 2 * GIB);
+        assert_eq!(size_from(&[]), 0);
+        assert_eq!(size_from(&[1; 9]), 0);
     }
 
     #[test]

@@ -66,7 +66,7 @@ impl PictureService {
         let dir = self.paths.image_models();
         std::fs::create_dir_all(&dir)?;
         let need = model.missing_bytes(&dir)
-            + if engine_setup::installed_version(&self.paths, Engine::Image).is_some() {
+            + if engine_setup::installed_for(&self.paths, Engine::Image, gpu.as_ref()) {
                 0
             } else {
                 engine_setup::disk_need(Engine::Image, gpu.as_ref())
@@ -79,6 +79,7 @@ impl PictureService {
 
         if engine_setup::installed_version(&self.paths, Engine::Image).as_deref()
             != Some(engine_setup::release(Engine::Image).version.as_str())
+            || !engine_setup::installed_for(&self.paths, Engine::Image, gpu.as_ref())
         {
             self.install_engine(model, gpu.as_ref(), token).await?;
         }

@@ -172,12 +172,27 @@ pub fn folder(paths: &AppPaths, engine: Engine) -> PathBuf {
 
 /// The version of the engine that Unstrung installed, if any.
 pub fn installed_version(paths: &AppPaths, engine: Engine) -> Option<String> {
+    installed_stamp(paths, engine).map(|s| s.version)
+}
+
+fn installed_stamp(paths: &AppPaths, engine: Engine) -> Option<Stamp> {
     let bytes = std::fs::read(folder(paths, engine).join(STAMP)).ok()?;
     let stamp: Stamp = serde_json::from_slice(&bytes).ok()?;
     folder(paths, engine)
         .join(engine.exe())
         .is_file()
-        .then_some(stamp.version)
+        .then_some(stamp)
+}
+
+/// True when the engine is installed and can use `gpu`. The CPU build cannot,
+/// so a PC whose card was found later needs the other build.
+pub fn installed_for(paths: &AppPaths, engine: Engine, gpu: Option<&Gpu>) -> bool {
+    installed_stamp(paths, engine).is_some_and(|s| {
+        gpu.is_none()
+            || packages_for(engine, gpu)
+                .iter()
+                .all(|p| s.packages.contains(&p.id))
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -629,6 +644,36 @@ mod tests {
         };
         assert_eq!(ids(Some(&gpu)), ["vulkan"]);
         assert_eq!(ids(None), ["cpu"]);
+    }
+
+    #[test]
+    fn the_cpu_build_does_not_count_for_a_card() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::at(dir.path().to_path_buf());
+        let engine = Engine::Image;
+        let gpu = Gpu {
+            name: "x".into(),
+            vendor: "NVIDIA".into(),
+            vram_bytes: 8 << 30,
+            driver: String::new(),
+        };
+        assert!(!installed_for(&paths, engine, None));
+        let at = folder(&paths, engine);
+        std::fs::create_dir_all(&at).unwrap();
+        std::fs::write(at.join(engine.exe()), b"x").unwrap();
+        let stamp = |id: &str| {
+            let stamp = Stamp {
+                version: "1".into(),
+                packages: vec![id.into()],
+            };
+            std::fs::write(at.join(STAMP), serde_json::to_vec(&stamp).unwrap()).unwrap();
+        };
+        stamp("cpu");
+        assert!(installed_for(&paths, engine, None));
+        assert!(!installed_for(&paths, engine, Some(&gpu)));
+        stamp("vulkan");
+        assert!(installed_for(&paths, engine, Some(&gpu)));
+        assert!(installed_for(&paths, engine, None));
     }
 
     #[test]

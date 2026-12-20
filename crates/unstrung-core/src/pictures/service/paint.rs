@@ -97,8 +97,9 @@ impl PictureService {
 
     /// The engine path, when the engine and `model` are on disk.
     pub(super) fn ready_engine(&self, model: &ImageModel) -> Result<std::path::PathBuf> {
+        let gpu = Self::usable_gpu(&self.hardware());
         if !model.installed(&self.paths.image_models())
-            || engine_setup::installed_version(&self.paths, Engine::Image).is_none()
+            || !engine_setup::installed_for(&self.paths, Engine::Image, gpu.as_ref())
         {
             return Err(Error::NotReady);
         }

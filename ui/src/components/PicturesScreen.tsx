@@ -49,8 +49,10 @@ function SetupCard({
   if (!model) return <p className="muted">{s.noModelFits}</p>;
   const running = download?.state === "running";
   const size = model.missing_bytes + (page.engine_installed ? 0 : page.engine_download_bytes);
+  // A download also gets a missing engine, so it runs when only that is missing.
+  const complete = model.installed && page.engine_installed;
   const start = () => {
-    act(() => (model.installed ? selectPictureModel(model.id) : downloadPictureModel(model.id)));
+    act(() => (complete ? selectPictureModel(model.id) : downloadPictureModel(model.id)));
   };
 
   return (
@@ -90,9 +92,9 @@ function SetupCard({
           )}
           {download?.state === "stopped" && <p className="muted">{s.stopped}</p>}
           <button type="button" className="button button-big" onClick={start}>
-            {!model.installed && download?.state === "stopped" ? s.continueDownload : s.turnOn}
+            {!complete && download?.state === "stopped" ? s.continueDownload : s.turnOn}
           </button>
-          {!model.installed && <p className="muted">{s.downloadOnce(gb(size))}</p>}
+          {!complete && <p className="muted">{s.downloadOnce(gb(size))}</p>}
         </>
       )}
     </div>

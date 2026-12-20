@@ -197,7 +197,7 @@ impl PictureService {
         Ok(Page {
             tier: hw.tier,
             cpu_only: gpu.is_none(),
-            engine_installed: engine_setup::installed_version(&self.paths, Engine::Image).is_some(),
+            engine_installed: engine_setup::installed_for(&self.paths, Engine::Image, gpu.as_ref()),
             engine_download_bytes: engine_setup::download_bytes(Engine::Image, gpu.as_ref()),
             models,
             selected,
