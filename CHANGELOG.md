@@ -11,6 +11,7 @@ stops when the section is missing.
 ## 0.4.3
 
 - Security update of serde_json to 1.0.157 (RUSTSEC-2026-0650). Before, a character card or a chat file that someone made for this purpose could crash Unstrung when you imported it. Now Unstrung refuses the file.
+- Uninstalling no longer says that Unstrung is running when it is closed. Before, the uninstaller counted any program that was reading the Unstrung file, such as a virus scan, as a running Unstrung. It then stopped, or closed that other program. Now it checks for Unstrung itself, and waits a moment if another program uses the file. The installer and the updates use the same check.
 
 ## 0.4.2
 

@@ -692,7 +692,8 @@ Section Install
     !insertmacro NSIS_HOOK_PREINSTALL
   !endif
 
-  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  ; UNSTRUNG: CloseUnstrung (hooks.nsh) in place of CheckIfAppIsRunning.
+  !insertmacro CloseUnstrung
 
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
@@ -829,7 +830,8 @@ Section Uninstall
     !insertmacro NSIS_HOOK_PREUNINSTALL
   !endif
 
-  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  ; UNSTRUNG: CloseUnstrung (hooks.nsh) in place of CheckIfAppIsRunning.
+  !insertmacro CloseUnstrung
 
   ; UNSTRUNG: the app deletes the user's data, because only it knows the
   ; folders from location.json and which models folder is shared. It runs
@@ -849,6 +851,11 @@ Section Uninstall
   ; Delete the app directory and its content from disk
   ; Copy main executable
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+  ; UNSTRUNG: another program can hold the exe for longer than CloseUnstrung waits.
+  ${If} $UpdateMode <> 1
+  ${AndIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    MessageBox MB_ICONINFORMATION|MB_OK "Another program, such as a virus scan, is using ${MAINBINARYNAME}.exe, so this file stays. The rest of Unstrung will be removed. Later, delete the folder $INSTDIR." /SD IDOK
+  ${EndIf}
 
   ; Delete resources
   {{#each resources}}
