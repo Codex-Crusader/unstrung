@@ -10,9 +10,10 @@
 !macroend
 
 ; Tauri's check asks the Restart Manager who uses the exe. That also counts a
-; program that only reads the file, such as a virus scan, so a closed Unstrung
-; was "running" and could not be uninstalled. Ask only when an Unstrung process
-; exists. Otherwise wait up to 10 seconds until the file is free.
+; program that only reads the file. Windows' own Inventory and Compatibility
+; Appraisal service does that just after Unstrung closes, and it cannot be
+; closed, so the uninstall stopped. Ask only when an Unstrung process exists.
+; Otherwise wait up to 10 seconds until the file is free.
 !macro CloseUnstrung
   nsis_tauri_utils::FindProcess "${MAINBINARYNAME}.exe"
   Pop $R0
