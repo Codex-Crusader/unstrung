@@ -8,6 +8,8 @@ stops when the section is missing.
 
 ## Unreleased
 
+## 0.4.3
+
 - Security update of serde_json to 1.0.157 (RUSTSEC-2026-0650). Before, a character card or a chat file that someone made for this purpose could crash Unstrung when you imported it. Now Unstrung refuses the file.
 
 ## 0.4.2
