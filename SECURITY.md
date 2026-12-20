@@ -40,6 +40,7 @@ Unstrung runs all chat on your computer. The design follows these rules:
 | --- | --- | --- |
 | First start | The chat engine | github.com |
 | First start | One chat model | the Ollama library |
+| If you check or download your own chat model | The model name from your link, then the size or the model | the Ollama library, huggingface.co |
 | If you turn on pictures | The picture engine and a picture model | github.com, huggingface.co |
 | A minute after start | A check for a newer version. You can turn it off in Settings. | github.com |
 | When you click Update | The new installer | github.com |

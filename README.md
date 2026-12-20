@@ -109,11 +109,15 @@ target\debug\unstrung-app.exe --self-test --background
 
 ## Report a bug
 
-Open an issue at [github.com/Codex-Crusader/unstrung/issues](https://github.com/Codex-Crusader/unstrung/issues). In Unstrung, go to Settings and click Copy diagnostic report, then paste the report into the issue. The report has the app version and the last log lines. It has no chat text and no user name. If the app does not start, open "Unstrung (Safe start)" from the Start menu and copy the report there.
+Open an issue at [github.com/Codex-Crusader/unstrung/issues](https://github.com/Codex-Crusader/unstrung/issues). In Unstrung, go to Settings > Help and click Copy diagnostic report, then paste the report into the issue. The report has the app version and the last log lines. It has no chat text and no user name. If the app does not start, open "Unstrung (Safe start)" from the Start menu and copy the report there.
 
 ## Security
 
 To report a security bug, do not open a public issue. Use GitHub private vulnerability reporting: open the Security tab of this repository and click Report a vulnerability. [SECURITY.md](SECURITY.md) has the full policy: what Unstrung protects, what it sends over the network, and what it does not protect.
+
+## Support Unstrung
+
+Unstrung is free. If you like it, you can [buy me a coffee on Ko-fi](https://ko-fi.com/bhargavaramkrishnapur).
 
 ## License
 
