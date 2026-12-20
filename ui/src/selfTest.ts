@@ -367,6 +367,13 @@ async function checkSettings(show: (screen: Screen) => void): Promise<string> {
   await pause(SHOW_MS);
   const overflow = pageOverflow();
   if (overflow) return overflow;
+  // Each tab, then Storage for "Free up space".
+  for (const tab of ["characters", "backups", "help", "storage"]) {
+    document.getElementById(`tab-${tab}`)?.click();
+    await pause(SHOW_MS);
+    const wide = pageOverflow();
+    if (wide) return `${tab}: ${wide}`;
+  }
   // Opens "Free up space" for a look, and closes it again. Removes nothing.
   const buttons = () => [...document.querySelectorAll<HTMLButtonElement>(".settings button")];
   buttons()

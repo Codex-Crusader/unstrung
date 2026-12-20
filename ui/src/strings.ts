@@ -157,7 +157,7 @@ export const strings = {
     title: "About this card",
     cut: (field: string) => `The ${field} was too long, so its end was cut.`,
     adult:
-      "This card is marked 18+. It shows on Home only while Settings > Content > Allow adult content is on.",
+      "This card is marked 18+. It shows on Home only while Settings > Characters > Allow adult content is on.",
     adultRemoved: (word: string) =>
       `This card is marked 18+, but its text says "${word}", which points to someone under 18. Unstrung imports it as a general character. Adult content never involves anyone under 18.`,
     noAge: "The card has no age. Enter the age before you save.",
@@ -249,16 +249,16 @@ export const strings = {
     done: (model: string) => `${model} is ready.`,
     stopped: (model: string) => `The download of ${model} stopped. Resume continues where it stopped.`,
     failed: (model: string) => `The download of ${model} failed.`,
-    ownTitle: "Your own models",
+    ownTitle: "Use your own chat model",
     ownIntro:
-      "Any chat model from the Ollama library, or a GGUF file. Unstrung did not test them, so reply styles can work less well.",
+      "Any chat model from the Ollama library, or a GGUF file. Unstrung did not test them, so reply styles can work less well. For pictures, Unstrung can use only the models in its own list for now.",
     ownNotTested: "Not tested with Unstrung.",
     ownNone: "You have no models of your own yet.",
     importFile: "Import a model file",
     importHint: "A GGUF file on this PC. Unstrung copies it into its models folder.",
     importWarning: "Only import files from sources you trust. A damaged or harmful file can crash the chat engine.",
     importing: (model: string, percent: string) => `Importing ${model}: ${percent}%`,
-    imported: (model: string) => `${model} is imported. It is in Your own models.`,
+    imported: (model: string) => `${model} is imported. It is in Use your own chat model.`,
     importStopped: (model: string) => `The import of ${model} stopped.`,
     importFailed: (model: string) => `The import of ${model} failed.`,
     byName: "Model name from the Ollama library",
@@ -518,29 +518,38 @@ export const strings = {
     reduceMotion: "Reduce motion",
     reduceMotionHint: "Turns off animations. When this is off, Unstrung follows the Windows setting.",
     notifications: "Notifications",
-    content: "Content",
+    general: "General",
+    backups: "Backups",
+    content: "Adult content",
     adultLabel: "Allow adult content",
     adultHint:
       "Shows 18+ characters, and allows mature chats and pictures when the character is 18+ and your persona is 18 or older. Sexual content with anyone under 18 is always blocked.",
-    adultAsk: "Are you 18 or older?",
-    adultYes: "Yes, I am 18 or older",
-    adultNo: "No",
+    adultAsk: "Are you sure?",
+    adultAskText:
+      "This shows 18+ characters and allows mature chats and pictures. Turn it on only if you are 18 or older. You can turn it off again at any time.",
+    adultYes: "I am 18 or older, turn it on",
+    adultNo: "Keep it off",
     characters: "Characters",
     growthLabel: "Character growth",
+    growthSwitch: "Let characters grow",
     growthHint:
       "Characters remember how you treat them in each chat. They warm up when you are kind and come around after you make amends. After each reply, Unstrung takes a few more seconds in the background to note what changed.",
-    safety: "Copies and repair",
+    safety: "Daily copies and repair",
     copies: (n: number) =>
       n === 0
         ? "Unstrung copies your chats once a day. There is no copy yet."
         : `Unstrung copies your chats once a day. ${String(n)} ${n === 1 ? "copy is" : "copies are"} ready.`,
     copiesUnknown: "Unstrung copies your chats once a day.",
-    restartSafe: "Restart in safe start",
+    restartSafe: "Restore a copy or repair",
     restartAsk:
       "Unstrung closes and opens again in safe start. There you can put back a copy of your chats or run quick repair. A reply or a picture that is running now stops.",
     restartYes: "Restart now",
     help: "Help",
+    problem: "Report a problem",
+    licenses: "Licenses",
     storage: "Storage",
+    usage: "Disk use",
+    backupTitle: "Back up your data",
     measuring: "Measuring the disk use.",
     measureFailed: "The disk use could not be measured.",
     kinds: {
@@ -647,6 +656,7 @@ export const strings = {
     downloading: (got: string, total: string | null) =>
       total === null ? `Downloading the update: ${got}` : `Downloading the update: ${got} of ${total}`,
     later: "Later",
+    title: "Updates",
     checkLabel: "Check for updates when Unstrung starts",
     checkHint:
       "The check asks GitHub for the newest version number. It sends none of your chats or characters. Unstrung downloads an update only when you click Update, and it makes a copy of your chats first.",

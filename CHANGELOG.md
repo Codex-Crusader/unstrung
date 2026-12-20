@@ -15,6 +15,9 @@ stops when the section is missing.
 - On a PC with two graphics chips, Unstrung now prefers the dedicated card. Before, it took the one that reported the most memory, and integrated graphics can report more than a small dedicated card. If pictures were set up without the card, Unstrung offers the faster picture engine on the Pictures screen.
 - A character with an almost empty description is now much less likely to act like a cafe worker. Before, the model filled the gaps with the same coffee shop and rain. Now the character makes up less, talks about what you say, and leaves more for you to decide. For a character of their own, one or two sentences of personality still help most.
 - The character form marks each required field with an asterisk. If you press Save or Test chat too early, it names the fields that are still empty and goes to the first one. A tip tells you when a character has too little text for the AI to know what scenes fit. The persona form marks its required name in the same way.
+- Settings now has five tabs: General, Characters, Storage, Backups and Help. Before, everything was on one long page, and the backups were in the middle of Storage.
+- Adult content is still off until you turn it on. When you do, a pop-up now asks if you are sure and if you are 18 or older, and it starts on "Keep it off".
+- On the Models screen, "Use your own chat model" is now in the Chat part. It takes any chat model from the Ollama library, or a GGUF file from your PC.
 - The log now lists every graphics card that Unstrung finds, so a diagnostic report shows them all.
 
 ## 0.4.2

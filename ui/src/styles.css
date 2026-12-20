@@ -2870,9 +2870,60 @@ dialog.viewer::backdrop {
   margin-bottom: 14px;
 }
 
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--panel-line);
+}
+
+.settings-tabs button {
+  font: inherit;
+  font-weight: 600;
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.settings-tabs button:hover,
+.settings-tabs button[aria-selected="true"] {
+  color: var(--text);
+}
+
+.settings-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+}
+
 .settings-group {
-  margin: 0 0 24px;
+  margin: 0 0 28px;
   max-width: 640px;
+}
+
+.settings-group h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+dialog.ask {
+  max-width: 440px;
+  padding: 20px 24px;
+  border: 1px solid var(--panel-line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+}
+
+dialog.ask h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+dialog.ask::backdrop {
+  background: rgba(0, 0, 0, 0.6);
 }
 
 .choices {

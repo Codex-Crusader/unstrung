@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   diagnosticReport,
   getAdultContent,
@@ -19,7 +19,7 @@ import { strings } from "../strings";
 import { ErrorNote } from "./ErrorNote";
 import { LicensesView } from "./LicensesView";
 import { UpdateSettings } from "./Updates";
-import { Storage } from "./DataSettings";
+import { Backups, Storage } from "./DataSettings";
 
 /** The Windows notification when a download ends in the background. */
 function NotifyToggle() {
@@ -75,7 +75,7 @@ function GrowthToggle() {
               });
           }}
         />
-        {s.growthLabel}
+        {s.growthSwitch}
       </label>
       <p className="field-hint">{s.growthHint}</p>
       {error && <ErrorNote error={error} />}
@@ -83,11 +83,11 @@ function GrowthToggle() {
   );
 }
 
-/** Settings > Content: adult content, off at install. On asks for 18+ once. */
+/** Settings > Characters: adult content, off at install. Turning it on asks first. */
 function AdultToggle() {
   const s = strings.settings;
   const [on, setOn] = useState<boolean | null>(null);
-  const [asking, setAsking] = useState(false);
+  const ask = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState<UiError | null>(null);
   useEffect(() => {
     getAdultContent()
@@ -97,7 +97,8 @@ function AdultToggle() {
       });
   }, []);
   const save = (next: boolean) => {
-    setAsking(false);
+    ask.current?.close();
+    setError(null);
     setAdultContent(next)
       .then(() => {
         setOn(next);
@@ -114,38 +115,38 @@ function AdultToggle() {
           type="checkbox"
           checked={on}
           onChange={(e) => {
-            if (e.target.checked) setAsking(true);
+            if (e.target.checked) ask.current?.showModal();
             else save(false);
           }}
         />
         {s.adultLabel}
       </label>
       <p className="field-hint">{s.adultHint}</p>
-      {asking && (
-        <div role="alertdialog" aria-label={s.adultAsk}>
-          <p>{s.adultAsk}</p>
-          <div className="safe-actions">
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                save(true);
-              }}
-            >
-              {s.adultYes}
-            </button>
-            <button
-              type="button"
-              className="button button-quiet"
-              onClick={() => {
-                setAsking(false);
-              }}
-            >
-              {s.adultNo}
-            </button>
-          </div>
+      {/* The first button has the focus, so Enter and Escape both keep it off. */}
+      <dialog ref={ask} className="ask" role="alertdialog" aria-labelledby="adult-ask" aria-describedby="adult-ask-text">
+        <h2 id="adult-ask">{s.adultAsk}</h2>
+        <p id="adult-ask-text">{s.adultAskText}</p>
+        <div className="safe-actions">
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              ask.current?.close();
+            }}
+          >
+            {s.adultNo}
+          </button>
+          <button
+            type="button"
+            className="button button-quiet"
+            onClick={() => {
+              save(true);
+            }}
+          >
+            {s.adultYes}
+          </button>
         </div>
-      )}
+      </dialog>
       {error && <ErrorNote error={error} />}
     </>
   );
@@ -185,6 +186,52 @@ function Choices({
   );
 }
 
+/** One tab at a time. The others stay mounted, so a folder move or an export
+ * keeps its progress while the user looks at another tab. */
+function Tabs({ tabs }: { tabs: { id: string; label: string; content: ReactNode }[] }) {
+  const [open, setOpen] = useState(tabs[0]?.id);
+  return (
+    <>
+      <div
+        role="tablist"
+        className="settings-tabs"
+        aria-label={strings.settings.title}
+        onKeyDown={(e) => {
+          const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+          if (step === 0) return;
+          const at = tabs.findIndex((t) => t.id === open);
+          const next = tabs.at((at + step) % tabs.length);
+          if (!next) return;
+          setOpen(next.id);
+          document.getElementById(`tab-${next.id}`)?.focus();
+        }}
+      >
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            id={`tab-${t.id}`}
+            type="button"
+            role="tab"
+            aria-selected={open === t.id}
+            aria-controls={`panel-${t.id}`}
+            tabIndex={open === t.id ? 0 : -1}
+            onClick={() => {
+              setOpen(t.id);
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tabs.map((t) => (
+        <div key={t.id} id={`panel-${t.id}`} role="tabpanel" aria-labelledby={`tab-${t.id}`} hidden={open !== t.id}>
+          {t.content}
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function SettingsScreen() {
   const s = strings.settings;
   const [ui, setUi] = useState<UiSettings | null>(null);
@@ -217,9 +264,8 @@ export function SettingsScreen() {
     });
   };
 
-  return (
-    <section className="page settings">
-      <h1>{s.title}</h1>
+  const general = (
+    <>
       {ui && (
         <section className="settings-group" aria-label={s.appearance}>
           <h2>{s.appearance}</h2>
@@ -250,22 +296,31 @@ export function SettingsScreen() {
           <p className="field-hint">{s.reduceMotionHint}</p>
         </section>
       )}
-
       <section className="settings-group" aria-label={s.notifications}>
         <h2>{s.notifications}</h2>
         <NotifyToggle />
       </section>
-
+      <section className="settings-group" aria-label={strings.updates.title}>
+        <h2>{strings.updates.title}</h2>
+        <UpdateSettings />
+      </section>
+    </>
+  );
+  const characters = (
+    <>
+      <section className="settings-group" aria-label={s.growthLabel}>
+        <h2>{s.growthLabel}</h2>
+        <GrowthToggle />
+      </section>
       <section className="settings-group" aria-label={s.content}>
         <h2>{s.content}</h2>
         <AdultToggle />
       </section>
-
-      <section className="settings-group" aria-label={s.characters}>
-        <h2>{s.characters}</h2>
-        <GrowthToggle />
-      </section>
-
+    </>
+  );
+  const backups = (
+    <>
+      <Backups />
       <section className="settings-group" aria-label={s.safety}>
         <h2>{s.safety}</h2>
         <p>{copies === null ? s.copiesUnknown : s.copies(copies)}</p>
@@ -307,11 +362,12 @@ export function SettingsScreen() {
           </div>
         )}
       </section>
-
-      <Storage />
-
-      <section className="settings-group" aria-label={s.help}>
-        <h2>{s.help}</h2>
+    </>
+  );
+  const help = (
+    <>
+      <section className="settings-group" aria-label={s.problem}>
+        <h2>{s.problem}</h2>
         <button
           type="button"
           className="button button-quiet"
@@ -331,10 +387,27 @@ export function SettingsScreen() {
         {copied === true && <p className="field-hint">{strings.safe.copied}</p>}
         {copied === false && <p className="field-hint warn">{strings.safe.copyFailed}</p>}
         <p className="field-hint">{strings.safe.reportHint}</p>
-        <UpdateSettings />
+      </section>
+      <section className="settings-group" aria-label={s.licenses}>
+        <h2>{s.licenses}</h2>
         <LicensesView />
       </section>
+    </>
+  );
+
+  return (
+    <section className="page settings">
+      <h1>{s.title}</h1>
       {error && <ErrorNote error={error} />}
+      <Tabs
+        tabs={[
+          { id: "general", label: s.general, content: general },
+          { id: "characters", label: s.characters, content: characters },
+          { id: "storage", label: s.storage, content: <Storage /> },
+          { id: "backups", label: s.backups, content: backups },
+          { id: "help", label: s.help, content: help },
+        ]}
+      />
     </section>
   );
 }

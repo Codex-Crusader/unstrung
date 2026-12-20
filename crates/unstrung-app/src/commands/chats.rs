@@ -18,7 +18,7 @@ pub async fn get_adult_content(state: State<'_, AppState>) -> CmdResult<bool> {
     Ok(unstrung_core::content::adult_on(state.chats.db()).await?)
 }
 
-/// Settings > Content. The page asks "Are you 18 or older?" before it sends
+/// Settings > Characters. The page asks "Are you sure?" and for 18+ before it sends
 /// `true`. Off needs no question.
 #[tauri::command]
 pub async fn set_adult_content(state: State<'_, AppState>, on: bool) -> CmdResult<()> {

@@ -401,32 +401,31 @@ export function ModelsView({
           })}
           {page.shared_folder && <p className="muted">{s.sharedFolder}</p>}
         </details>
+        <details className="more">
+          <summary>{s.ownTitle}</summary>
+          <p className="muted">{s.ownIntro}</p>
+          {own.length > 0 ? <ul className="model-list">{own.map(row)}</ul> : <p className="muted">{s.ownNone}</p>}
+          {ownForm}
+          <div className="import-file">
+            <button
+              type="button"
+              className="button button-quiet"
+              disabled={busy}
+              onClick={act.importFile}
+            >
+              <Icon name="import" />
+              {s.importFile}
+            </button>
+            <span className="field-hint">{s.importHint}</span>
+            <p className="welcome-warning">
+              <Icon name="warning" />
+              {s.importWarning}
+            </p>
+          </div>
+        </details>
       </div>
 
       <PictureModels onSetUp={onOpenPictures} />
-
-      <details className="more">
-        <summary>{s.ownTitle}</summary>
-        <p className="muted">{s.ownIntro}</p>
-        {own.length > 0 ? <ul className="model-list">{own.map(row)}</ul> : <p className="muted">{s.ownNone}</p>}
-        {ownForm}
-        <div className="import-file">
-          <button
-            type="button"
-            className="button button-quiet"
-            disabled={busy}
-            onClick={act.importFile}
-          >
-            <Icon name="import" />
-            {s.importFile}
-          </button>
-          <span className="field-hint">{s.importHint}</span>
-          <p className="welcome-warning">
-            <Icon name="warning" />
-            {s.importWarning}
-          </p>
-        </div>
-      </details>
 
       <details className="more">
         <summary>{s.yourPc}</summary>
