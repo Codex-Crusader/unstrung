@@ -40,6 +40,10 @@ function onlyTraits(personality: string): boolean {
   return parts.length >= 2 && parts.every((p) => words(p) <= 3);
 }
 
+/** The same limit as `THIN_CARD_WORDS` in the core, where the prompt tells
+ * the model not to make up a life for such a character. */
+const THIN_CARD_WORDS = 10;
+
 export interface Tip {
   key: string;
   text: string;
@@ -50,6 +54,10 @@ export function checkCard(f: CharacterFields): { tips: Tip[]; tokens: number } {
   const tokens = estimateTokens(
     [f.personality, f.scenario, f.appearance_tags, f.outfit, f.example_dialogue].join("\n"),
   );
+  const all = [f.personality, f.scenario, f.greeting, f.example_dialogue, f.voice_anchor];
+  if (words(all.join(" ")) <= THIN_CARD_WORDS) {
+    tips.push({ key: "thin", text: strings.check.thin });
+  }
   if (onlyTraits(f.personality)) {
     tips.push({ key: "traits", text: strings.check.traits });
   }

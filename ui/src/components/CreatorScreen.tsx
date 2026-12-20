@@ -97,11 +97,21 @@ function centerCrop(s: Staged) {
   return { x: Math.round((s.width - size) / 2), y: Math.round((s.height - size) / 2), size };
 }
 
+/** Screen readers get the same from `aria-required` on the input. */
+export function RequiredMark() {
+  return (
+    <span className="field-required" aria-hidden="true">
+      {" *"}
+    </span>
+  );
+}
+
 function Field({
   label,
   hint,
   warn,
   required,
+  missing,
   children,
 }: {
   label: string;
@@ -109,15 +119,18 @@ function Field({
   /** Shows the hint as a warning. */
   warn?: boolean;
   required?: boolean;
+  /** Required, and still empty after the user pressed Save. */
+  missing?: boolean;
   children: ReactNode;
 }) {
   return (
     <label className="field">
       <span className="field-label">
         {label}
-        {required && <span className="field-required"> · {strings.creator.required}</span>}
+        {required && <RequiredMark />}
       </span>
       {children}
+      {missing && <span className="field-error">{strings.creator.missing}</span>}
       {hint && <span className={warn ? "field-hint warn" : "field-hint"}>{hint}</span>}
     </label>
   );
@@ -183,6 +196,8 @@ export function CreatorScreen({
   });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [testing, setTesting] = useState(false);
+  /** The user pressed Save or Test chat, so empty required fields are marked. */
+  const [tried, setTried] = useState(false);
   const [staged, setStaged] = useState<Staged | null>(first);
   const [model, setModel] = useState<string | null>(null);
   const [models, setModels] = useState<string[]>([]);
@@ -221,11 +236,23 @@ export function CreatorScreen({
   const set = <K extends keyof CharacterFields>(key: K, value: CharacterFields[K]) => {
     setFields((f) => ({ ...f, [key]: value }));
   };
-  const complete =
-    fields.name.trim() !== "" && fields.personality.trim() !== "" && fields.greeting.trim() !== "" && fields.age >= 1;
+  const missing = [
+    { key: "name", label: strings.creator.name, empty: fields.name.trim() === "" },
+    { key: "age", label: strings.creator.age, empty: fields.age < 1 },
+    { key: "personality", label: strings.creator.personality, empty: fields.personality.trim() === "" },
+    { key: "greeting", label: strings.creator.greeting, empty: fields.greeting.trim() === "" },
+  ].filter((f) => f.empty);
+  const marked = (key: string) => tried && missing.some((f) => f.key === key);
+  /** True when the card can be used. If not, marks the empty fields and goes to the first one. */
+  const complete = () => {
+    setTried(true);
+    if (missing.length === 0) return true;
+    document.getElementById(`creator-${missing[0]?.key ?? ""}`)?.focus();
+    return false;
+  };
 
   const save = () => {
-    if (!complete || saving) return;
+    if (saving || !complete()) return;
     setSaving(true);
     setError(null);
     saveCharacter(saved?.id ?? null, fields, avatar, saved ? null : (draft?.extras ?? null))
@@ -354,6 +381,7 @@ export function CreatorScreen({
         }}
       >
         <h1>{saved ? strings.creator.editTitle(saved.name) : strings.creator.newTitle}</h1>
+        <p className="field-hint">{strings.creator.requiredNote}</p>
 
         {draft && draft.notes.length > 0 && (
           <section className="notes" aria-label={strings.importNotes.title}>
@@ -379,8 +407,11 @@ export function CreatorScreen({
             />
           </div>
           <div className="creator-main">
-            <Field label={strings.creator.name} required>
+            <Field label={strings.creator.name} required missing={marked("name")}>
               <input
+                id="creator-name"
+                aria-required
+                aria-invalid={marked("name")}
                 type="text"
                 value={fields.name}
                 maxLength={80}
@@ -390,8 +421,11 @@ export function CreatorScreen({
                 }}
               />
             </Field>
-            <Field label={strings.creator.age} required>
+            <Field label={strings.creator.age} required missing={marked("age")}>
               <input
+                id="creator-age"
+                aria-required
+                aria-invalid={marked("age")}
                 type="number"
                 min={1}
                 max={10000}
@@ -436,8 +470,16 @@ export function CreatorScreen({
           </div>
         </div>
 
-        <Field label={strings.creator.personality} hint={strings.creator.personalityHint} required>
+        <Field
+          label={strings.creator.personality}
+          hint={strings.creator.personalityHint}
+          required
+          missing={marked("personality")}
+        >
           <textarea
+            id="creator-personality"
+            aria-required
+            aria-invalid={marked("personality")}
             rows={4}
             maxLength={4000}
             value={fields.personality}
@@ -446,8 +488,16 @@ export function CreatorScreen({
             }}
           />
         </Field>
-        <Field label={strings.creator.greeting} hint={strings.creator.greetingHint} required>
+        <Field
+          label={strings.creator.greeting}
+          hint={strings.creator.greetingHint}
+          required
+          missing={marked("greeting")}
+        >
           <textarea
+            id="creator-greeting"
+            aria-required
+            aria-invalid={marked("greeting")}
             rows={3}
             maxLength={3000}
             value={fields.greeting}
@@ -631,6 +681,11 @@ export function CreatorScreen({
         </section>
 
         {error && <ErrorNote error={error} />}
+        {tried && missing.length > 0 && (
+          <p className="field-error" role="alert">
+            {strings.creator.fillFirst(missing.map((f) => f.label))}
+          </p>
+        )}
 
         <div className="form-actions">
           {saved &&
@@ -665,10 +720,9 @@ export function CreatorScreen({
           <button
             type="button"
             className="button button-quiet"
-            disabled={!complete || !ready}
-            title={complete ? undefined : strings.creator.testFirst}
+            disabled={!ready}
             onClick={() => {
-              setTesting(true);
+              if (complete()) setTesting(true);
             }}
           >
             {strings.creator.test}
@@ -676,7 +730,7 @@ export function CreatorScreen({
           <button type="button" className="button button-quiet" onClick={onCancel}>
             {strings.creator.cancel}
           </button>
-          <button type="submit" className="button" disabled={!complete || saving}>
+          <button type="submit" className="button" disabled={saving}>
             {saving ? strings.creator.saving : strings.creator.save}
           </button>
         </div>

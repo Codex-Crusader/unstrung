@@ -18,6 +18,7 @@ import { Avatar } from "./Avatar";
 import { PictureField } from "./PictureField";
 import { Icon } from "./Icon";
 import { ErrorNote } from "./ErrorNote";
+import { RequiredMark } from "./CreatorScreen";
 
 const EMPTY: PersonaFields = { name: "", description: "", appearance_tags: "", outfit: "", age: null };
 const DESCRIPTION_TOKENS = 100;
@@ -28,6 +29,8 @@ export function PersonasScreen({ onChanged }: { onChanged: () => void }) {
   const [personas, setPersonas] = useState<Persona[]>([]);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [confirm, setConfirm] = useState(false);
+  /** The user pressed Save, so an empty name is marked. */
+  const [tried, setTried] = useState(false);
   const [error, setError] = useState<UiError | null>(null);
   const [canSee, setCanSee] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
@@ -59,8 +62,11 @@ export function PersonasScreen({ onChanged }: { onChanged: () => void }) {
     setError(toUiError(e));
   };
 
+  const nameMissing = tried && editing?.fields.name.trim() === "";
+
   const edit = (persona: Persona | null) => {
     setConfirm(false);
+    setTried(false);
     setError(null);
     setEditing({
       persona,
@@ -124,6 +130,11 @@ export function PersonasScreen({ onChanged }: { onChanged: () => void }) {
           className="persona-form"
           onSubmit={(e) => {
             e.preventDefault();
+            setTried(true);
+            if (editing.fields.name.trim() === "") {
+              document.getElementById("persona-name")?.focus();
+              return;
+            }
             savePersona(editing.persona?.id ?? null, editing.fields, editing.avatar).then(done).catch(fail);
           }}
         >
@@ -139,9 +150,12 @@ export function PersonasScreen({ onChanged }: { onChanged: () => void }) {
             <label className="field">
               <span className="field-label">
                 {strings.personas.name}
-                <span className="field-required"> · {strings.creator.required}</span>
+                <RequiredMark />
               </span>
               <input
+                id="persona-name"
+                aria-required
+                aria-invalid={nameMissing}
                 type="text"
                 maxLength={80}
                 value={editing.fields.name}
@@ -149,6 +163,11 @@ export function PersonasScreen({ onChanged }: { onChanged: () => void }) {
                   setEditing({ ...editing, fields: { ...editing.fields, name: e.target.value } });
                 }}
               />
+              {nameMissing && (
+                <span className="field-error" role="alert">
+                  {strings.creator.missing}
+                </span>
+              )}
             </label>
             <label className="field">
               <span className="field-label">{strings.personas.description}</span>
@@ -261,7 +280,7 @@ export function PersonasScreen({ onChanged }: { onChanged: () => void }) {
               >
                 {strings.personas.cancel}
               </button>
-              <button type="submit" className="button" disabled={editing.fields.name.trim() === ""}>
+              <button type="submit" className="button">
                 {strings.personas.save}
               </button>
             </div>

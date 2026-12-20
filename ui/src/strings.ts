@@ -97,11 +97,13 @@ export const strings = {
     name: "Name",
     namePlaceholder: "For example: Captain Mara Voss",
     personality: "Personality",
-    personalityHint: "Traits, and 1 or 2 sentences about how they talk.",
+    personalityHint: "Who they are, and 1 or 2 sentences about how they talk. The AI builds its scenes from this.",
     greeting: "Greeting",
     greetingHint: "Their first message. It sets the length of the first replies.",
     age: "Age",
-    required: "Required",
+    requiredNote: "Fields with * are required.",
+    missing: "Fill in this field.",
+    fillFirst: (fields: string[]) => `Fill in these required fields first: ${fields.join(", ")}.`,
     more: "More details",
     tagline: "Tagline",
     taglineHint: "One line for the Home card.",
@@ -143,7 +145,6 @@ export const strings = {
     test: "Test chat",
     testHint: "Nothing in the test chat is saved.",
     testClose: "Close test",
-    testFirst: "Fill in the required fields first.",
     testLines: [
       "Hi! Tell me a little about yourself.",
       "What happened in your past that still bothers you?",
@@ -182,6 +183,7 @@ export const strings = {
     ]),
   },
   check: {
+    thin: "The card says almost nothing yet, so the AI does not know what scenes fit this character. Write 1 or 2 sentences about who they are in Personality, and where the story starts in Scenario, under More details.",
     traits: "Add 1 or 2 sentences about how they talk, not only a list of traits.",
     examples: "Add 2 or 3 example lines. Small models copy them closely.",
     budget: (n: number, budget: number) =>
