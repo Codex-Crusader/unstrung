@@ -2,9 +2,9 @@
 
 Your characters. Your computer. Nothing leaves it.
 
-![Unstrung: a chat with a character, the Memory panel, the character editor, personas, models and settings](assets/unstrung.gif)
+![Unstrung: a chat with a character, a fact added to the Memory panel, a size check for another chat model, and the settings](assets/unstrung.gif)
 
-Unstrung is a desktop app for roleplay chat with AI characters. All processing is local. The app does not send chats, pictures or telemetry to the cloud. It goes online only to download engines and models, and to check for app updates, which you can turn off.
+Unstrung is a desktop app for roleplay chat with AI characters. All processing is local. The app does not send chats, pictures or telemetry to the cloud. It goes online only to look up and download engines and models, and to check for app updates, which you can turn off.
 
 Status: all eight phases are done, except code signing. The installer is not signed yet.
 
@@ -16,7 +16,8 @@ Status: all eight phases are done, except code signing. The installer is not sig
 2. Start Unstrung. The welcome flow asks where to keep your pictures and models, then downloads two things:
    - The chat engine (Ollama 0.40.13), about 1.6 GB. AMD graphics cards get an extra 0.26 GB.
    - One chat model, 3.3 GB to 6.6 GB. The app suggests a model that fits your PC.
-3. Pick a persona or skip that step, then start a chat.
+3. Pick a persona or skip that step.
+4. Take the short tour of the app or skip it, then start a chat. To see the tour again, go to Settings > Help.
 
 You can close Unstrung during the downloads. The next start goes on from where it stopped.
 
@@ -25,6 +26,21 @@ You can close Unstrung during the downloads. The next start goes on from where i
 - Windows 10 or 11, 64-bit
 - About 10 GB of free disk space for the engine and one model
 - A graphics card is optional. Without one the chats work, but replies are slow.
+
+## Use another chat model
+
+You can use chat models that are not in the app's list. Unstrung did not test them, so reply styles can work less well.
+
+1. On the Models screen, open "Use your own chat model".
+2. Click "Open the model library", open the page of a model, and copy its link. A link from huggingface.co works too, if the model is in GGUF format.
+3. Paste the link and click Check. Unstrung shows the size, and if the model fits your PC, before it downloads anything.
+4. Click Download. When the download is done, click "Use for new chats".
+
+You can also import a GGUF file from your PC. Import only files from sources that you trust. For pictures, Unstrung can use only the models in its own list.
+
+## Adult content
+
+Adult content is off until you turn it on in Settings > Characters. Unstrung then asks if you are sure and if you are 18 or older. [SECURITY.md](SECURITY.md) lists the limits that always apply.
 
 ## Where your data is
 

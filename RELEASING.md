@@ -24,7 +24,7 @@ Users install the new version over the old one, with their data in place. Test t
 2. Start Unstrung. Create a character, write a few messages, and make one picture if a picture model is installed.
 3. Close Unstrung. Download the new installer from the draft release, and run it over the old version.
 4. Start Unstrung. Make sure that the character, the chat and the picture are there, and that a new reply works.
-5. In Settings, click Copy diagnostic report. Make sure that the version is the new one and that the log has no errors from the start.
+5. In Settings > Help, click Copy diagnostic report. Make sure that the version is the new one and that the log has no errors from the start.
 6. Close Unstrung. In Settings > Apps, uninstall it from the test account.
 
 If a step fails, delete the draft and the tag, fix the problem, and tag again.
