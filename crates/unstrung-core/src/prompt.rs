@@ -11,7 +11,7 @@ use crate::ollama::{ChatMessage, Options};
 use crate::presets::{Initiative, Length, StyleSettings};
 
 /// Saved with each reply. Raise it when the prompt text or order changes.
-pub const PROMPT_VERSION: i64 = 14;
+pub const PROMPT_VERSION: i64 = 15;
 
 /// The name of the user in a chat with no persona.
 pub const NO_PERSONA_NAME: &str = "User";
@@ -228,6 +228,25 @@ fn notes(recall: &crate::memory::Recall, names: &Names<'_>, budget: u32) -> Stri
     }
     out.push_str(&facts);
     out
+}
+
+/// Most words in a card that says almost nothing about the character.
+const THIN_CARD_WORDS: usize = 10;
+
+/// True when all the text that defines the character is only a few words.
+/// The greeting counts, because it can set a whole scene.
+fn thin_card(c: &Character) -> bool {
+    [
+        &c.personality,
+        &c.scenario,
+        &c.greeting,
+        &c.example_dialogue,
+        &c.voice_anchor,
+    ]
+    .iter()
+    .flat_map(|t| t.split_whitespace())
+    .count()
+        <= THIN_CARD_WORDS
 }
 
 /// True when the examples are much longer than a texting reply.
@@ -468,6 +487,7 @@ pub fn build(input: &PromptInput<'_>) -> Prompt {
     let turn = guide::Turn {
         anchor: &character.voice_anchor,
         push_character: input.push_character,
+        thin_card: thin_card(character),
         tone: tone_text,
         style: style.instruction(),
         opening: guide::last_opening(input.history),

@@ -13,6 +13,7 @@ stops when the section is missing.
 - Security update of serde_json to 1.0.157 (RUSTSEC-2026-0650). Before, a character card or a chat file that someone made for this purpose could crash Unstrung when you imported it. Now Unstrung refuses the file.
 - Uninstalling no longer says that Unstrung is running when it is closed. Before, the uninstaller counted any program that was reading the Unstrung file, such as a Windows service or a virus scan, as a running Unstrung. It then stopped, or closed that other program. Now it checks for Unstrung itself, and waits a moment if another program uses the file. The installer and the updates use the same check.
 - On a PC with two graphics chips, Unstrung now prefers the dedicated card. Before, it took the one that reported the most memory, and integrated graphics can report more than a small dedicated card. If pictures were set up without the card, Unstrung offers the faster picture engine on the Pictures screen.
+- A character with an almost empty description is now much less likely to act like a cafe worker. Before, the model filled the gaps with the same coffee shop and rain. Now the character makes up less, talks about what you say, and leaves more for you to decide. For a character of their own, one or two sentences of personality still help most.
 - The log now lists every graphics card that Unstrung finds, so a diagnostic report shows them all.
 
 ## 0.4.2

@@ -41,12 +41,16 @@ pub enum Failure {
     SpeaksForUser,
     /// The character feels the same about the user whatever happens.
     NoGrowth,
+    /// With an empty card, the model makes up a life, nearly always a cafe.
+    InventsLife,
 }
 
 /// What the guide knows about this turn.
 pub struct Turn<'a> {
     pub anchor: &'a str,
     pub push_character: bool,
+    /// The card says almost nothing about the character.
+    pub thin_card: bool,
     pub tone: String,
     pub style: String,
     /// The first words of the last reply, but not of the greeting.
@@ -76,7 +80,7 @@ pub(super) struct Rule {
 }
 
 /// The guide lines, in order.
-pub(super) const RULES: [Rule; 12] = [
+pub(super) const RULES: [Rule; 13] = [
     Rule {
         fixes: Failure::GenericVoice,
         line: voice,
@@ -109,6 +113,10 @@ pub(super) const RULES: [Rule; 12] = [
     Rule {
         fixes: Failure::Interview,
         line: vary_ending,
+    },
+    Rule {
+        fixes: Failure::InventsLife,
+        line: thin_card,
     },
     Rule {
         fixes: Failure::WrongName,
@@ -200,7 +208,11 @@ fn keep_talk_going(t: &Turn<'_>) -> Option<String> {
     let (idea, ask) = (t.idea, t.ask);
     match t.short {
         0 => None,
-        // With an open thread, coming back to it is the move.
+        // With an open thread, coming back to it is the move. With a thin card,
+        // an idea becomes a made-up life.
+        _ if t.thin_card => Some(format!(
+            "{{{{user}}}}'s message is short. End the reply by asking {{{{user}}}} {ask}."
+        )),
         1 if t.open_thread.is_some() => Some(format!(
             "{{{{user}}}}'s message is short. End the reply by asking {{{{user}}}} {ask}."
         )),
@@ -222,6 +234,18 @@ fn keep_talk_going(t: &Turn<'_>) -> Option<String> {
 fn vary_ending(t: &Turn<'_>) -> Option<String> {
     (t.leads && t.short == 0 && t.ended_with_question).then(|| {
         "Your last reply ended with a question. End this one on an action or a statement."
+            .to_owned()
+    })
+}
+
+/// Small models fill an empty card with the same cafe, coffee and rain. The
+/// line does not name those, because a named thing turns up in the reply.
+fn thin_card(t: &Turn<'_>) -> Option<String> {
+    t.thin_card.then(|| {
+        "{{char}}'s description is almost empty. Where it and the chat say nothing, do not make \
+         up a job, a place, objects, weather or a past for {{char}}. {{char}} talks about what \
+         {{user}} says. If {{user}} asks who {{char}} is or where they are, {{char}} gives only \
+         the name and lets {{user}} decide the rest."
             .to_owned()
     })
 }

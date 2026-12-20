@@ -625,6 +625,7 @@ fn guide_rules_map_to_failures() {
         FailedCheck,
         SpeaksForUser,
         NoGrowth,
+        InventsLife,
     ];
     for failure in all {
         let rules = guide::RULES.iter().filter(|r| r.fixes == failure).count();
@@ -791,4 +792,43 @@ fn growth_feelings_go_in_the_reply_guide_only_when_given() {
     );
     // The system message stays the same, so the engine reuses what it read.
     assert_eq!(with.messages[0].content, without.messages[0].content);
+}
+
+/// A nearly empty card gets no push to invent things, and a real card keeps
+/// the prompt that it had.
+#[test]
+fn an_almost_empty_card_does_not_invent_a_life() {
+    const LINE: &str = "description is almost empty";
+    let mut blank = ren();
+    blank.personality = ".".into();
+    blank.scenario = String::new();
+    blank.greeting = "Hi.".into();
+    blank.example_dialogue = String::new();
+    blank.voice_anchor = String::new();
+    let guide = |c: &Character, said: &[&str]| {
+        let history: Vec<Message> = said
+            .iter()
+            .flat_map(|s| [msg("character", "Hi."), msg("user", s)])
+            .collect();
+        build(&input(c, None, &history))
+            .messages
+            .last()
+            .unwrap()
+            .content
+            .clone()
+    };
+    let one = guide(&blank, &["ok"]);
+    assert!(
+        one.contains("Ren Kagami's description is almost empty"),
+        "{one}"
+    );
+    assert!(one.contains("End the reply by asking"), "{one}");
+    assert!(!one.contains("In this reply,"), "{one}");
+    let two = guide(&blank, &["ok", "ok"]);
+    assert!(!two.contains("something new and concrete"), "{two}");
+    assert!(!guide(&ren(), &["ok"]).contains(LINE));
+    // A greeting that sets a scene is enough.
+    blank.greeting =
+        "The cell door opens and I step over the last guard. Get up, we are leaving.".into();
+    assert!(!guide(&blank, &["ok"]).contains(LINE));
 }
