@@ -115,10 +115,6 @@ Open an issue at [github.com/Codex-Crusader/unstrung/issues](https://github.com/
 
 To report a security bug, do not open a public issue. Use GitHub private vulnerability reporting: open the Security tab of this repository and click Report a vulnerability. [SECURITY.md](SECURITY.md) has the full policy: what Unstrung protects, what it sends over the network, and what it does not protect.
 
-## Support Unstrung
-
-Unstrung is free. If you like it, you can [buy me a coffee on Ko-fi](https://ko-fi.com/bhargavaramkrishnapur).
-
 ## License
 
 MIT. Copyright Bhargavaram Krishnapur. See [LICENSE](LICENSE).
