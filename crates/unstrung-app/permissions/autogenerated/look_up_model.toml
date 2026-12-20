@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-look-up-model"
+description = "Enables the look_up_model command without any pre-configured scope."
+commands.allow = ["look_up_model"]
+
+[[permission]]
+identifier = "deny-look-up-model"
+description = "Denies the look_up_model command without any pre-configured scope."
+commands.deny = ["look_up_model"]

@@ -17,7 +17,8 @@ stops when the section is missing.
 - The character form marks each required field with an asterisk. If you press Save or Test chat too early, it names the fields that are still empty and goes to the first one. A tip tells you when a character has too little text for the AI to know what scenes fit. The persona form marks its required name in the same way.
 - Settings now has five tabs: General, Characters, Storage, Backups and Help. Before, everything was on one long page, and the backups were in the middle of Storage.
 - Adult content is still off until you turn it on. When you do, a pop-up now asks if you are sure and if you are 18 or older, and it starts on "Keep it off".
-- On the Models screen, "Use your own chat model" is now in the Chat part. It takes any chat model from the Ollama library, or a GGUF file from your PC.
+- A short tour after the first setup shows what each part of Unstrung is for. You can skip it at any time, and open it again in Settings > Help.
+- It is easier to use a chat model that is not in our list. On the Models screen, open "Use your own chat model", paste a link from ollama.com or huggingface.co, and Unstrung shows the size and if it fits your PC before it downloads anything. It also tells you when a model runs only on the internet or cannot chat. You can still import a GGUF file.
 - The log now lists every graphics card that Unstrung finds, so a diagnostic report shows them all.
 
 ## 0.4.2

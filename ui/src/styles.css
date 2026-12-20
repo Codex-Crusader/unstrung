@@ -2908,6 +2908,60 @@ dialog.viewer::backdrop {
   font-size: 18px;
 }
 
+/* The tour: the light dims everything around one menu entry. */
+dialog.tour {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  overflow: hidden;
+}
+
+dialog.tour::backdrop {
+  background: transparent;
+}
+
+.tour-light {
+  position: fixed;
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 3px var(--accent),
+    0 0 0 200vmax rgba(0, 0, 0, 0.6);
+}
+
+.tour-card {
+  position: fixed;
+  width: min(340px, calc(100vw - 210px));
+  padding: 16px 20px;
+  border: 1px solid var(--panel-line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.tour-card h2 {
+  margin: 4px 0 6px;
+  font-size: 18px;
+}
+
+.tour-card .safe-actions {
+  align-items: center;
+}
+
+.own-steps {
+  padding-left: 22px;
+}
+
+.own-steps li {
+  margin: 6px 0;
+}
+
 dialog.ask {
   max-width: 440px;
   padding: 20px 24px;

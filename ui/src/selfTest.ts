@@ -374,6 +374,22 @@ async function checkSettings(show: (screen: Screen) => void): Promise<string> {
     const wide = pageOverflow();
     if (wide) return `${tab}: ${wide}`;
   }
+  // The tour opens from Help, goes through each stop and ends on Home.
+  document.querySelector<HTMLButtonElement>("#panel-help .button")?.click();
+  await pause(SHOW_MS);
+  for (let i = 0; i < 6; i++) {
+    const card = document.querySelector(".tour-card")?.getBoundingClientRect();
+    if (!card) return `the tour closed at stop ${String(i + 1)}`;
+    if (card.right > window.innerWidth || card.bottom > window.innerHeight)
+      return `the tour card is off the screen at stop ${String(i + 1)}`;
+    document.querySelector<HTMLButtonElement>(".tour-card .button")?.click();
+    await pause(SHOW_MS);
+  }
+  if (document.querySelector(".tour")) return "the tour did not end";
+  show({ name: "settings" });
+  await pause(SHOW_MS);
+  document.getElementById("tab-storage")?.click();
+  await pause(SHOW_MS);
   // Opens "Free up space" for a look, and closes it again. Removes nothing.
   const buttons = () => [...document.querySelectorAll<HTMLButtonElement>(".settings button")];
   buttons()

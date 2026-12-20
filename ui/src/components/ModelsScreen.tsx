@@ -21,6 +21,7 @@ import {
 import { strings } from "../strings";
 import { Icon } from "./Icon";
 import { ErrorNote } from "./ErrorNote";
+import { OwnModel } from "./OwnModel";
 import { PictureModels } from "./PictureModels";
 
 const GB = 1_000_000_000;
@@ -286,7 +287,6 @@ export function ModelsView({
   imported,
   act,
   notice,
-  ownForm,
   advancedForm,
   onOpenPictures,
 }: {
@@ -297,7 +297,6 @@ export function ModelsView({
   /** The model name of the last import, so its line says "import". */
   imported: string | null;
   act: ModelActions;
-  ownForm: ReactNode;
   advancedForm: ReactNode;
 }) {
   const s = strings.models;
@@ -405,7 +404,7 @@ export function ModelsView({
           <summary>{s.ownTitle}</summary>
           <p className="muted">{s.ownIntro}</p>
           {own.length > 0 ? <ul className="model-list">{own.map(row)}</ul> : <p className="muted">{s.ownNone}</p>}
-          {ownForm}
+          <OwnModel busy={busy} />
           <div className="import-file">
             <button
               type="button"
@@ -472,10 +471,8 @@ export function ModelsScreen({ engine, onOpenPictures }: { engine: string; onOpe
   const [page, setPage] = useState<ModelsPage | null>(null);
   const [download, setDownload] = useState<Download | null>(null);
   const [error, setError] = useState<UiError | null>(null);
-  const [ownError, setOwnError] = useState<UiError | null>(null);
   const [advanced, setAdvancedDraft] = useState<Advanced | null>(null);
   const [saved, setSaved] = useState(false);
-  const [byName, setByName] = useState("");
   const [imported, setImported] = useState<string | null>(null);
 
   const show = (p: ModelsPage) => {
@@ -541,7 +538,6 @@ export function ModelsScreen({ engine, onOpenPictures }: { engine: string; onOpe
     );
   }
 
-  const busy = downloadRunning(download);
   const act: ModelActions = {
     download: (model) => {
       setError(null);
@@ -567,43 +563,6 @@ export function ModelsScreen({ engine, onOpenPictures }: { engine: string; onOpe
         .catch(fail);
     },
   };
-
-  const ownForm = (
-    <form
-      className="by-name"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const name = byName.trim();
-        if (!name) return;
-        setOwnError(null);
-        downloadModel(name)
-          .then(() => {
-            setByName("");
-          })
-          .catch((err: unknown) => {
-            setOwnError(toUiError(err));
-          });
-      }}
-    >
-      <label className="field">
-        <span className="field-label">{s.byName}</span>
-        <input
-          type="text"
-          value={byName}
-          placeholder="llama3.1:8b"
-          spellCheck={false}
-          onChange={(e) => {
-            setByName(e.target.value);
-          }}
-        />
-        <span className="field-hint">{s.byNameHint}</span>
-        {ownError && <ErrorNote error={ownError} />}
-      </label>
-      <button type="submit" className="button" disabled={busy || !byName.trim()}>
-        {s.add}
-      </button>
-    </form>
-  );
 
   const advancedForm = advanced && (
     <form
@@ -703,7 +662,6 @@ export function ModelsScreen({ engine, onOpenPictures }: { engine: string; onOpe
       imported={imported}
       act={act}
       notice={notice}
-      ownForm={ownForm}
       advancedForm={advancedForm}
       onOpenPictures={onOpenPictures}
     />

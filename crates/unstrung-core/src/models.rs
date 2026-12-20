@@ -6,6 +6,7 @@ use crate::db::Db;
 use crate::engine::{Engine, EngineStatus};
 use crate::error::{Error, Result};
 use crate::hardware::{Hardware, Tier};
+use crate::modellink::{self, Offer};
 use crate::ollama::{Client, Installed};
 use crate::sidecar;
 use serde::Serialize;
@@ -229,6 +230,13 @@ impl ModelService {
             download: self.progress.borrow().clone(),
             hardware_changed: self.hardware_changed,
         })
+    }
+
+    /// What the user would download for a pasted link or name. Downloads nothing.
+    pub async fn look_up(&self, text: &str) -> Result<Offer> {
+        let mut offer = modellink::look_up(text, &self.hardware(), DISK_MARGIN).await?;
+        offer.installed = self.engine.is_installed(&offer.id);
+        Ok(offer)
     }
 
     /// Starts a download in the background. Progress goes to `subscribe`.

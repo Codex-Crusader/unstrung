@@ -247,6 +247,17 @@ export interface ModelsPage {
 
 export const modelsPage = () => invoke<ModelsPage>("models_page");
 export const recheckHardware = () => invoke<ModelsPage>("recheck_hardware");
+/** A model that the user can download, with its size and how it runs here. */
+export interface ModelOffer {
+  id: string;
+  name: string;
+  size_bytes: number;
+  speed: "good" | "slow" | "too_big";
+  enough_space: boolean;
+  installed: boolean;
+}
+export const lookUpModel = (text: string) => invoke<ModelOffer>("look_up_model", { text });
+export const openModelLibrary = () => invoke<null>("open_model_library");
 export const downloadModel = (model: string) => invoke<null>("download_model", { model });
 export const stopDownload = () => invoke<null>("stop_download");
 export const removeModel = (model: string) => invoke<ModelsPage>("remove_model", { model });

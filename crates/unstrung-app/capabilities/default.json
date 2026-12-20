@@ -107,6 +107,8 @@
     "allow-restart-engine",
     "allow-models-page",
     "allow-recheck-hardware",
+    "allow-look-up-model",
+    "allow-open-model-library",
     "allow-download-model",
     "allow-stop-download",
     "allow-import-model-file",

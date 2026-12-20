@@ -232,7 +232,7 @@ function Tabs({ tabs }: { tabs: { id: string; label: string; content: ReactNode 
   );
 }
 
-export function SettingsScreen() {
+export function SettingsScreen({ onTour }: { onTour: () => void }) {
   const s = strings.settings;
   const [ui, setUi] = useState<UiSettings | null>(null);
   const [copies, setCopies] = useState<number | null>(null);
@@ -366,6 +366,12 @@ export function SettingsScreen() {
   );
   const help = (
     <>
+      <section className="settings-group" aria-label={strings.tour.title}>
+        <h2>{strings.tour.title}</h2>
+        <button type="button" className="button button-quiet" onClick={onTour}>
+          {strings.tour.start}
+        </button>
+      </section>
       <section className="settings-group" aria-label={s.problem}>
         <h2>{s.problem}</h2>
         <button

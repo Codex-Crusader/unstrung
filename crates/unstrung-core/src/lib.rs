@@ -24,6 +24,7 @@ pub mod hardware;
 pub mod library;
 pub mod location;
 pub mod memory;
+pub mod modellink;
 pub mod models;
 pub mod ollama;
 pub mod paths;

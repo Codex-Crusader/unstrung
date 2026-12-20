@@ -27,6 +27,23 @@ pub async fn recheck_hardware(state: State<'_, AppState>) -> CmdResult<ModelsPag
     Ok(state.models.page().await?)
 }
 
+/// The size of a model that the user pasted, and if it fits. Downloads nothing.
+#[tauri::command]
+pub async fn look_up_model(state: State<'_, AppState>, text: String) -> CmdResult<Offer> {
+    Ok(state.models.look_up(&text).await?)
+}
+
+/// Opens the model library in the browser. The address is fixed.
+#[tauri::command]
+pub fn open_model_library() -> CmdResult<()> {
+    #[cfg(windows)]
+    std::process::Command::new("explorer.exe")
+        .arg("https://ollama.com/search")
+        .spawn()
+        .map_err(Error::from)?;
+    Ok(())
+}
+
 /// Starts a download. Progress comes as `model-download` events.
 /// Async so that Tauri runs it inside the Tokio runtime: a sync command runs
 /// on the main thread, where the spawn in `download` panics and the app aborts.

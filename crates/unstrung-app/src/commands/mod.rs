@@ -12,6 +12,7 @@ use unstrung_core::db::{
     Character, ChatSummary, DeletedChat, Kept, Memory, Message, Persona, RecentChat,
 };
 use unstrung_core::engine::EngineStatus;
+use unstrung_core::modellink::Offer;
 use unstrung_core::models::ModelsPage;
 use unstrung_core::presets::StyleSettings;
 

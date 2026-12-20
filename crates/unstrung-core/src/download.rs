@@ -109,6 +109,31 @@ impl Fetcher {
         Ok(())
     }
 
+    /// A small answer, such as a model description: the HTTP status and at
+    /// most `max` bytes.
+    pub async fn small(&self, url: &str, max: usize) -> Result<(u16, Vec<u8>)> {
+        let response = self
+            .client
+            .get(url)
+            .header(
+                reqwest::header::ACCEPT,
+                "application/vnd.docker.distribution.manifest.v2+json, */*",
+            )
+            .send()
+            .await
+            .map_err(offline_or_http)?;
+        let status = response.status().as_u16();
+        let mut body = Vec::new();
+        let mut stream = response.bytes_stream();
+        while let Some(chunk) = stream.next().await {
+            body.extend_from_slice(&chunk.map_err(offline_or_http)?);
+            if body.len() > max {
+                return Err(Error::Engine("the server sent too much".into()));
+            }
+        }
+        Ok((status, body))
+    }
+
     /// One request from byte `have`. Always from the catalog URL: a redirect
     /// target is short-lived and is never saved.
     async fn get(

@@ -100,6 +100,8 @@ const COMMANDS: &[&str] = &[
     "restart_engine",
     "models_page",
     "recheck_hardware",
+    "look_up_model",
+    "open_model_library",
     "download_model",
     "stop_download",
     "import_model_file",

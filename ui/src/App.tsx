@@ -28,6 +28,7 @@ import { Welcome } from "./components/Welcome";
 import { PicturesScreen } from "./components/PicturesScreen";
 import { ChatsScreen } from "./components/ChatsScreen";
 import { SettingsScreen } from "./components/SettingsScreen";
+import { Tour } from "./components/Tour";
 import { UpdateBar } from "./components/Updates";
 import { applyAppearance } from "./appearance";
 import { Splash } from "./components/Loading";
@@ -88,6 +89,7 @@ export function App() {
 /** A new install shows the welcome flow before the app. */
 function FirstRunGate() {
   const [firstRun, setFirstRun] = useState<boolean | null>(null);
+  const [tour, setTour] = useState(false);
   useEffect(() => {
     // The window loaded, so the next start is a normal one. Also in the
     // welcome flow, which tells the user they can close it during downloads.
@@ -115,14 +117,16 @@ function FirstRunGate() {
       <Welcome
         mode="full"
         onDone={() => {
+          setTour(true);
           setFirstRun(false);
         }}
       />
     );
-  return <MainApp />;
+  return <MainApp firstTour={tour} />;
 }
 
-function MainApp() {
+function MainApp({ firstTour }: { firstTour: boolean }) {
+  const [tour, setTour] = useState(firstTour);
   const [status, setStatus] = useState<EngineStatus>({ state: "starting" });
   const [screen, setScreen] = useState<Screen>({ name: "home" });
   const [personas, setPersonas] = useState<Persona[]>([]);
@@ -138,10 +142,11 @@ function MainApp() {
       if (active) setStatus(current);
     });
     void selfTestMode().then((on) => {
-      if (on)
-        void runSelfTest((next) => {
-          setScreen(next);
-        });
+      if (!on) return;
+      setTour(false);
+      void runSelfTest((next) => {
+        setScreen(next);
+      });
     });
     return () => {
       active = false;
@@ -171,6 +176,7 @@ function MainApp() {
         <nav className="sidebar" aria-label={strings.nav.main}>
           <Brand />
           <button
+            id="nav-home"
             type="button"
             className={screen.name === "home" ? "nav-item nav-current" : "nav-item"}
             onClick={home}
@@ -179,6 +185,7 @@ function MainApp() {
             {strings.nav.home}
           </button>
           <button
+            id="nav-chats"
             type="button"
             className={screen.name === "chats" ? "nav-item nav-current" : "nav-item"}
             onClick={() => {
@@ -189,6 +196,7 @@ function MainApp() {
             {strings.nav.chats}
           </button>
           <button
+            id="nav-personas"
             type="button"
             className={screen.name === "personas" ? "nav-item nav-current" : "nav-item"}
             onClick={() => {
@@ -199,6 +207,7 @@ function MainApp() {
             {strings.nav.personas}
           </button>
           <button
+            id="nav-models"
             type="button"
             className={screen.name === "models" ? "nav-item nav-current" : "nav-item"}
             onClick={() => {
@@ -209,6 +218,7 @@ function MainApp() {
             {strings.nav.models}
           </button>
           <button
+            id="nav-pictures"
             type="button"
             className={screen.name === "pictures" ? "nav-item nav-current" : "nav-item"}
             onClick={() => {
@@ -219,6 +229,7 @@ function MainApp() {
             {strings.nav.pictures}
           </button>
           <button
+            id="nav-settings"
             type="button"
             className={screen.name === "settings" ? "nav-item nav-current" : "nav-item"}
             onClick={() => {
@@ -294,7 +305,14 @@ function MainApp() {
               }}
             />
           )}
-          {screen.name === "settings" && <SettingsScreen />}
+          {screen.name === "settings" && (
+            <SettingsScreen
+              onTour={() => {
+                setTour(true);
+                home();
+              }}
+            />
+          )}
           {screen.name === "pictures" && (
             <PicturesScreen
               onOpenChat={(characterId, chatId) => {
@@ -312,6 +330,17 @@ function MainApp() {
         </main>
       </div>
       <UpdateBar />
+      {tour && (
+        <Tour
+          onShow={(name) => {
+            setScreen({ name } as Screen);
+          }}
+          onDone={() => {
+            setTour(false);
+            home();
+          }}
+        />
+      )}
       <StatusBar
         status={status}
         onOpenModels={() => {

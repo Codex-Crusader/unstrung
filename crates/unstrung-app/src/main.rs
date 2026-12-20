@@ -243,6 +243,8 @@ fn main() {
             commands::restart_engine,
             commands::models_page,
             commands::recheck_hardware,
+            commands::look_up_model,
+            commands::open_model_library,
             commands::download_model,
             commands::stop_download,
             commands::import_model_file,
