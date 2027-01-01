@@ -1,5 +1,6 @@
-//! Makes the staged chats file of an import: the rows of the backup go into
-//! a new chats file, with the known settings that have a valid value.
+//! A chats file from a zip is never used as it is: it can hold triggers,
+//! views and settings that its maker chose. Its rows go into a new chats
+//! file that this app made, and only known settings with a valid value go along.
 
 use super::*;
 

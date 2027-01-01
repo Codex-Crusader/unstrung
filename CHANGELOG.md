@@ -10,6 +10,7 @@ stops when the section is missing.
 
 ## 0.4.4
 
+- Security: this version fixes a problem with backups that someone else made. If you ever imported one, read the [security advisory](https://github.com/Codex-Crusader/unstrung/security/advisories/GHSA-j9hm-3gc7-698h) and look at your backup settings.
 - Import backup is stricter about what it takes: your data and the known settings. Replace everything keeps the backup password, the automatic backup and the update setting of this PC.
 - You can now import a backup in safe start. Before, if Windows lost the key to your data, Unstrung told you to import a backup, but there was no way to do it.
 - A picture that is missing or damaged no longer stops a backup or goes missing without a word. The backup saves everything else and names the pictures that are not in it.

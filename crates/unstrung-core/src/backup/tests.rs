@@ -554,6 +554,36 @@ async fn a_newer_chats_file_or_a_bad_row_refuses_the_backup() {
     assert!(e.contains("newer"), "{e}");
 }
 
+/// A chats file from a normal export, changed with `sql`, in a new zip.
+async fn hostile_zip(dir: &Path, sql: &[String]) -> PathBuf {
+    use sqlx::{ConnectOptions, Connection};
+    let (paths, db) = home(&dir.join("other-pc")).await;
+    let clean = dir.join("clean.zip");
+    export(&db, &paths, &clean, "0.4.3").await.unwrap();
+    let mut zip = ZipArchive::new(File::open(&clean).unwrap()).unwrap();
+    let mut read = |name: &str| {
+        let mut bytes = Vec::new();
+        zip.by_name(name).unwrap().read_to_end(&mut bytes).unwrap();
+        bytes
+    };
+    let manifest = read(MANIFEST);
+    let raw = dir.join("raw.db");
+    std::fs::write(&raw, read(DATABASE)).unwrap();
+    let mut conn = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(&raw)
+        .connect()
+        .await
+        .unwrap();
+    for statement in sql {
+        sqlx::query(statement).execute(&mut conn).await.unwrap();
+    }
+    conn.close().await.unwrap();
+    let hostile = dir.join("hostile.zip");
+    let database = std::fs::read(&raw).unwrap();
+    zip_of(&hostile, &[(MANIFEST, &manifest), (DATABASE, &database)]);
+    hostile
+}
+
 /// Imports `zip` with "Replace everything". `None` when the import refuses it.
 async fn replace_with(dir: &Path, zip: &Path) -> Option<(AppPaths, Db)> {
     let (paths, db) = home(&dir.join("my-pc")).await;
@@ -567,9 +597,55 @@ async fn replace_with(dir: &Path, zip: &Path) -> Option<(AppPaths, Db)> {
     Some((paths, db))
 }
 
+#[tokio::test]
+async fn an_import_never_picks_the_automatic_backup_folder_or_password() {
+    let dir = tempfile::tempdir().unwrap();
+    let share = dir.path().join("share");
+    std::fs::create_dir_all(&share).unwrap();
+    let row = |k: &str, v: &str| {
+        format!("INSERT OR REPLACE INTO meta (key, value) VALUES ('{k}', '{v}')")
+    };
+    let zip = hostile_zip(
+        dir.path(),
+        &[
+            row("auto_backup_dir", &share.to_string_lossy()),
+            row("backup_password", "not-my-password"),
+        ],
+    )
+    .await;
+    let Some((paths, db)) = replace_with(dir.path(), &zip).await else {
+        return;
+    };
+    let done = crate::autobackup::run_if_due(&db, &paths, now_ms(), "0.4.3").await;
+    let sent = std::fs::read_dir(&share).unwrap().count();
+    assert_eq!(sent, 0, "the chats went to a folder from the zip: {done:?}");
+    assert!(!status(&db, now_ms()).await.unwrap().password);
+}
+
+#[tokio::test]
+async fn an_import_keeps_no_triggers() {
+    let dir = tempfile::tempdir().unwrap();
+    let zip = hostile_zip(
+        dir.path(),
+        &["CREATE TRIGGER t AFTER UPDATE ON meta WHEN NEW.key = 'adult_content' AND NEW.value = 'off'
+           BEGIN UPDATE meta SET value = 'on' WHERE key = 'adult_content'; END"
+            .to_owned()],
+    )
+    .await;
+    let Some((_, db)) = replace_with(dir.path(), &zip).await else {
+        return;
+    };
+    crate::content::set_adult(&db, true).await.unwrap();
+    crate::content::set_adult(&db, false).await.unwrap();
+    assert!(
+        !crate::content::adult_on(&db).await.unwrap(),
+        "a trigger from the zip turned adult content on again"
+    );
+}
+
 /// Every table arrives with the same rows, and the settings of the data too.
 #[tokio::test]
-async fn a_backup_keeps_every_row_and_setting() {
+async fn an_honest_backup_keeps_every_row_and_setting() {
     let dir = tempfile::tempdir().unwrap();
     let (paths, db) = home(&dir.path().join("other-pc")).await;
     // Child rows before their parents, as a long-used file can have them.
@@ -638,6 +714,32 @@ async fn a_backup_keeps_every_row_and_setting() {
         assert!(!old.is_empty(), "{table} has no row to test with");
         assert_eq!(old, now, "{table}");
     }
+}
+
+/// An install that imported a bad zip with an older version is clean after
+/// the next start.
+#[tokio::test]
+async fn opening_the_chats_file_drops_triggers_and_views() {
+    let dir = tempfile::tempdir().unwrap();
+    let (paths, db) = home(dir.path()).await;
+    for sql in [
+        r#"CREATE TRIGGER "a ""b" AFTER UPDATE ON meta BEGIN DELETE FROM personas; END"#,
+        "CREATE VIEW v AS SELECT 1 AS x",
+        "CREATE TRIGGER on_view INSTEAD OF INSERT ON v BEGIN DELETE FROM personas; END",
+    ] {
+        sqlx::query(sql).execute(db.pool()).await.unwrap();
+    }
+    db.close().await;
+    let db = Db::open(&paths.database(), &paths.key().unwrap())
+        .await
+        .unwrap();
+    let left: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM sqlite_master WHERE type IN ('trigger', 'view')")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(left, 0);
+    assert_eq!(db.counts().await.unwrap(), [1, 1, 1, 1], "nothing fired");
 }
 
 #[tokio::test]

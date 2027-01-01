@@ -173,7 +173,8 @@ pub async fn encrypt_old_copies(backups: &Path, key: &DataKey) -> usize {
     done
 }
 
-/// Drops every trigger and view. The app makes none.
+/// Drops every trigger and view. The app makes none, so one in the file came
+/// from a backup that someone changed, and it could write settings again.
 async fn drop_programs(pool: &SqlitePool) -> Result<()> {
     let found: Vec<(String, String)> =
         sqlx::query_as("SELECT type, name FROM sqlite_master WHERE type IN ('trigger', 'view')")
