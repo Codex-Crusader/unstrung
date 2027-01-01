@@ -10,10 +10,12 @@ use crate::paths::AppPaths;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-const FOLDER: &str = "auto_backup_dir";
-const DONE: &str = "auto_backup_ms";
-const TRIED: &str = "auto_backup_tried_ms";
-const FAILED: &str = "auto_backup_error";
+pub(crate) const FOLDER: &str = "auto_backup_dir";
+pub(crate) const DONE: &str = "auto_backup_ms";
+pub(crate) const TRIED: &str = "auto_backup_tried_ms";
+pub(crate) const FAILED: &str = "auto_backup_error";
+/// How many pictures the last automatic backup could not read.
+pub(crate) const MISSING: &str = "auto_backup_missing";
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 pub const EVERY_MS: i64 = 7 * DAY_MS;
@@ -31,6 +33,8 @@ pub struct AutoBackup {
     pub last_ms: Option<i64>,
     /// The reason the last try failed, until one works.
     pub error: Option<String>,
+    /// How many pictures the last backup could not read.
+    pub missing: i64,
 }
 
 async fn text(db: &Db, key: &str) -> Result<Option<String>> {
@@ -46,6 +50,7 @@ pub async fn status(db: &Db) -> Result<AutoBackup> {
         folder: text(db, FOLDER).await?.map(PathBuf::from),
         last_ms: ms(db, DONE).await?,
         error: text(db, FAILED).await?,
+        missing: ms(db, MISSING).await?.unwrap_or_default(),
     })
 }
 
@@ -67,26 +72,22 @@ pub async fn set_folder(db: &Db, paths: &AppPaths, folder: Option<&Path>) -> Res
     db.set_meta(DONE, "").await?;
     db.set_meta(FAILED, "").await?;
     db.set_meta(TRIED, "").await?;
+    db.set_meta(MISSING, "").await?;
     status(db).await
 }
 
 /// Removes the automatic backup rows from the plain chats file of an export:
 /// the folder belongs to this PC, as `location.json` does, and must not come
 /// back on another PC after Replace everything.
-pub(crate) async fn forget(plain_copy: &Path) -> Result<()> {
-    use sqlx::{ConnectOptions, Connection};
-    let mut conn = sqlx::sqlite::SqliteConnectOptions::new()
-        .filename(plain_copy)
-        .connect()
-        .await?;
-    sqlx::query("DELETE FROM meta WHERE key IN (?, ?, ?, ?)")
+pub(crate) async fn forget(plain_copy: &mut sqlx::SqliteConnection) -> Result<()> {
+    sqlx::query("DELETE FROM meta WHERE key IN (?, ?, ?, ?, ?)")
         .bind(FOLDER)
         .bind(DONE)
         .bind(TRIED)
         .bind(FAILED)
-        .execute(&mut conn)
+        .bind(MISSING)
+        .execute(plain_copy)
         .await?;
-    conn.close().await?;
     Ok(())
 }
 
@@ -110,7 +111,7 @@ pub async fn run_if_due(
     }
     db.set_meta(TRIED, &now.to_string()).await?;
     let made = if folder.is_dir() {
-        backup::export(db, paths, &folder.join(file_name(now)), app_version).await
+        export_into(db, paths, &folder.join(file_name(now)), app_version).await
     } else {
         Err(Error::Invalid(format!(
             "the folder {} is not there. Plug in its drive, or pick another folder",
@@ -121,6 +122,8 @@ pub async fn run_if_due(
         Ok(done) => {
             db.set_meta(DONE, &now.to_string()).await?;
             db.set_meta(FAILED, "").await?;
+            db.set_meta(MISSING, &done.missing.len().to_string())
+                .await?;
             prune(&folder);
             Ok(Some(done))
         }
@@ -138,6 +141,39 @@ pub async fn run_if_due(
             Err(e)
         }
     }
+}
+
+/// Exports to `to`. A backup without some pictures never takes the place of
+/// a complete one from the same day.
+async fn export_into(db: &Db, paths: &AppPaths, to: &Path, app_version: &str) -> Result<Exported> {
+    if !complete(to) {
+        return backup::export(db, paths, to, app_version).await;
+    }
+    let new = PathBuf::from(format!("{}.new", to.display()));
+    let done = backup::export(db, paths, &new, app_version).await?;
+    if done.missing.is_empty() {
+        crate::files::rename(&new, to)?;
+    } else {
+        std::fs::remove_file(&new)?;
+    }
+    Ok(done)
+}
+
+/// True for a backup that holds every picture of its chats. One from before
+/// 0.4.4 did not count them: it passes when it holds any gallery picture.
+fn complete(zip: &Path) -> bool {
+    let read = || -> Option<bool> {
+        let mut zip = zip::ZipArchive::new(std::fs::File::open(zip).ok()?).ok()?;
+        let notes: backup::Manifest =
+            serde_json::from_reader(zip.by_name(backup::MANIFEST).ok()?).ok()?;
+        Some(match notes.missing {
+            Some(missing) => missing == 0,
+            None => zip
+                .file_names()
+                .any(|n| n.is_ok_and(|n| n.starts_with("gallery/"))),
+        })
+    };
+    read().unwrap_or(false)
 }
 
 /// "Unstrung auto backup 2026-11-09.zip". One a day at most, and the names
@@ -176,8 +212,9 @@ fn ours(name: &str) -> bool {
         })
 }
 
-/// Keeps the `KEEP` newest backups and removes half-written ones. Files with
-/// any other name stay.
+/// Keeps the `KEEP` newest backups, and the newest complete one when none of
+/// those is complete: with the picture drive gone for weeks, it is the last
+/// copy of the pictures. Removes half-written ones. Files with any other name stay.
 fn prune(folder: &Path) {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return;
@@ -187,12 +224,20 @@ fn prune(folder: &Path) {
         let name = entry.file_name().to_string_lossy().into_owned();
         if ours(&name) {
             backups.push(name);
-        } else if name.strip_suffix(".part").is_some_and(ours) {
+        } else if name.ends_with(".part") || name.ends_with(".new") {
+            let done = name.trim_end_matches(".part").trim_end_matches(".new");
+            if !ours(done) {
+                continue;
+            }
             let _ = std::fs::remove_file(entry.path());
         }
     }
     backups.sort_unstable_by(|a, b| b.cmp(a));
-    for old in backups.iter().skip(KEEP) {
+    let last_complete = backups.iter().position(|b| complete(&folder.join(b)));
+    for (i, old) in backups.iter().enumerate().skip(KEEP) {
+        if last_complete == Some(i) {
+            continue;
+        }
         if let Err(e) = std::fs::remove_file(folder.join(old)) {
             log::warn!("could not remove the old automatic backup {old}: {e}");
         }

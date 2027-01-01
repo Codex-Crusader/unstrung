@@ -18,6 +18,7 @@ use zip::{CompressionMethod, ZipArchive};
 mod add;
 mod export;
 mod open;
+mod rebuild;
 mod replace;
 #[cfg(test)]
 mod tests;
@@ -25,6 +26,7 @@ mod tests;
 pub use add::*;
 pub use export::*;
 pub use open::*;
+pub use rebuild::*;
 pub use replace::*;
 
 pub const MANIFEST: &str = "unstrung-backup.json";
@@ -71,6 +73,10 @@ pub struct Manifest {
     /// Only in an encrypted backup.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub encryption: Option<Encryption>,
+    /// Pictures that the chats file names and that could not be read.
+    /// `None` in a backup from before 0.4.4, which did not count them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -78,6 +84,9 @@ pub struct Exported {
     pub bytes: u64,
     pub avatars: usize,
     pub pictures: usize,
+    /// The names of the pictures that are not in the backup, because their
+    /// files are gone or cannot be read.
+    pub missing: Vec<String>,
 }
 
 /// When the last "Export everything" finished.

@@ -273,6 +273,10 @@ pub async fn purge_deleted_chats(db: &Db, paths: &AppPaths, now: i64) -> Result<
     Ok(())
 }
 
+/// How long Undo works for a deleted message while the app stays open. The
+/// next start removes every deleted message, because no Undo outlives it.
+pub const UNDO_MS: i64 = 60 * 60 * 1000;
+
 /// The rows are already gone. A file that does not go stays unused, so a
 /// failure is only logged.
 fn remove_pictures(paths: &AppPaths, pictures: &[String]) {

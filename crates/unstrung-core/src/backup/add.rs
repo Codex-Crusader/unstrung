@@ -48,16 +48,15 @@ pub(super) async fn add_rows(
             continue;
         }
         let extras = staged.character_extras(c.id).await?;
+        let mut fields = character_fields(&c);
+        // See `check_rows`: comes in as a general character.
+        if crate::content::card_minor_word(&fields).is_some() {
+            fields.is_adult = false;
+        }
         // The creator's checks again: the live data must never hold a bad row.
-        let saved = crate::library::save_character(
-            live,
-            paths,
-            None,
-            &character_fields(&c),
-            &keep,
-            Some(&extras),
-        )
-        .await?;
+        let saved =
+            crate::library::save_character(live, paths, None, &fields, &keep, Some(&extras))
+                .await?;
         added.0.push(saved.id);
         if let Some(avatar) = copy_avatar(paths, dir, c.avatar_path.as_deref(), n)? {
             live.set_character_avatar(saved.id, Some(&avatar)).await?;

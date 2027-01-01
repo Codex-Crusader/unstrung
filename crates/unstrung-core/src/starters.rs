@@ -7,7 +7,7 @@ use crate::error::Result;
 use crate::paths::AppPaths;
 
 /// Raise this to add new starters to existing databases.
-const STARTERS_VERSION: &str = "1";
+pub(crate) const STARTERS_VERSION: &str = "1";
 const META_KEY: &str = "starters_version";
 
 struct StarterCharacter {

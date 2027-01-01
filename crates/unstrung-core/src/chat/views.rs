@@ -394,9 +394,15 @@ impl ChatService {
     pub async fn undo_delete(&self, chat_id: i64, undo: &DeleteUndo) -> Result<ChatView> {
         self.idle()?;
         self.db.chat(chat_id).await?;
-        self.db
+        let restored = self
+            .db
             .restore_subtree(chat_id, undo.message_id, undo.stamp)
             .await?;
+        if restored == 0 {
+            return Err(Error::Invalid(
+                "this message was deleted more than an hour ago, so it is gone".into(),
+            ));
+        }
         if let Some(head) = undo.old_head
             && self.db.message(chat_id, head).await.is_ok()
         {

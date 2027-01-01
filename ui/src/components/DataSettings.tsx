@@ -65,6 +65,38 @@ function StatsView() {
   );
 }
 
+/** Asks for the password of the backup that the user picked. */
+export function OpenPassword({ working, onOpen }: { working: boolean; onOpen: (password: string) => void }) {
+  const s = strings.settings;
+  const [password, setPassword] = useState("");
+  return (
+    <form
+      className="password-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onOpen(password);
+      }}
+    >
+      <label className="field">
+        <span className="field-label">{s.passwordOf}</span>
+        <input
+          type="password"
+          autoComplete="off"
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+          }}
+        />
+      </label>
+      <div className="safe-actions">
+        <button type="submit" className="button" disabled={password === "" || working}>
+          {working ? s.importing : s.passwordOpen}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 /** Settings > Backups: set, change or remove the backup password. */
 function PasswordView({ sealed, onChange }: { sealed: boolean; onChange: () => void }) {
   const s = strings.settings;
@@ -201,6 +233,7 @@ function AutoBackupView({ sealed }: { sealed: boolean }) {
       <h2>{s.autoTitle}</h2>
       <p>{auto.folder === null ? s.autoOff(sealed) : s.autoOn(auto.folder, auto.last_ms, sealed)}</p>
       {auto.folder !== null && auto.error !== null && <p className="field-hint">{s.autoFailed(auto.error)}</p>}
+      {auto.folder !== null && auto.missing > 0 && <p className="field-hint warn">{s.autoMissing(auto.missing)}</p>}
       <div className="safe-actions">
         <button type="button" className="button button-quiet" onClick={choose}>
           {auto.folder === null ? s.autoChoose : s.autoChange}
@@ -256,7 +289,6 @@ export function Backups() {
   const [checked, setChecked] = useState(0);
   // The password step of an import: the zip stays picked on the Rust side.
   const [askPassword, setAskPassword] = useState(false);
-  const [password, setPassword] = useState("");
   useEffect(() => {
     backupStatus()
       .then((b) => {
@@ -273,7 +305,6 @@ export function Backups() {
   };
   const opening = (info: BackupInfo | null) => {
     setAskPassword(false);
-    setPassword("");
     setImporting(info ?? "idle");
   };
   const opened = typeof importing === "object" && "id" in importing ? importing : null;
@@ -322,36 +353,23 @@ export function Backups() {
           )}
         </div>
         {askPassword && opened === null && (
-          <form
-            className="password-form"
-            onSubmit={(e) => {
-              e.preventDefault();
+          <OpenPassword
+            working={importing === "working"}
+            onOpen={(password) => {
               setImporting("working");
               setError(null);
               openBackup(password).then(opening).catch(fail);
             }}
-          >
-            <label className="field">
-              <span className="field-label">{s.passwordOf}</span>
-              <input
-                type="password"
-                autoComplete="off"
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                }}
-              />
-            </label>
-            <div className="safe-actions">
-              <button type="submit" className="button" disabled={password === "" || importing === "working"}>
-                {importing === "working" ? s.importing : s.passwordOpen}
-              </button>
-            </div>
-          </form>
+          />
         )}
         {typeof state === "object" && (
           <p className="field-hint" role="status">
             {s.exported(state.pictures, state.bytes)}
+          </p>
+        )}
+        {typeof state === "object" && state.missing.length > 0 && (
+          <p className="field-hint warn" role="alert">
+            {s.exportMissing(state.missing)}
           </p>
         )}
         {opened !== null && (

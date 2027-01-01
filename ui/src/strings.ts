@@ -662,6 +662,10 @@ export const strings = {
     exporting: "Exporting. With many pictures this takes some minutes.",
     exported: (pictures: number, bytes: number) =>
       `The backup is saved: ${String(pictures)} ${pictures === 1 ? "picture" : "pictures"}, ${(bytes / (1024 * 1024)).toFixed(1)} MB.`,
+    exportMissing: (names: string[]) =>
+      `${String(names.length)} ${names.length === 1 ? "picture is" : "pictures are"} not in this backup, because Unstrung could not read ${names.length === 1 ? "its file" : "their files"}: ${names.slice(0, 3).join(", ")}${names.length > 3 ? " and more" : ""}. If your pictures are on another drive, connect it and export again.`,
+    autoMissing: (n: number) =>
+      `The last automatic backup has your chats, but ${n === 1 ? "1 picture is" : `${String(n)} pictures are`} not in it, because Unstrung could not read the files. If your pictures are on another drive, connect it. Unstrung also keeps the newest backup that has all pictures.`,
     importBackup: "Import backup",
     importing: "Checking the backup.",
     backupHolds: (b: { created_ms: number; characters: number; personas: number; chats: number; pictures: number }) =>
@@ -669,7 +673,7 @@ export const strings = {
     addOnly: "Add characters only",
     replace: "Replace everything",
     replaceAsk:
-      "Unstrung closes and opens again with the data of the backup: its chats, characters, personas, settings and pictures. Your current data is not deleted: it moves to the backups folder in the app folder. A reply or a picture that is running now stops.",
+      "Unstrung closes and opens again with the data of the backup: its chats, characters, personas, settings and pictures. Your current data is not deleted: it moves to the backups folder in the app folder. Your backup password and your automatic backup stay as they are on this PC, and adult content is off. On a new PC, set a backup password again afterwards. A reply or a picture that is running now stops.",
     replaceYes: "Replace and restart",
     addOnlyHint:
       "Adds the characters and personas of the backup, with their pictures. Your chats and characters stay as they are. Characters you already have are not added twice.",
@@ -721,6 +725,11 @@ export const strings = {
     copied: "Copied. Paste it into a bug report at github.com/Codex-Crusader/unstrung/issues.",
     copyFailed: "The report could not be copied.",
     reportHint: "The report has the app version and the last log lines, with no chat text and no user name.",
+    importTitle: "Import a backup",
+    importHint:
+      "Use this when your chats do not open any more, for example after an administrator reset your Windows password. Pick a zip that you made with Export everything or an automatic backup.",
+    replaceAsk:
+      "Unstrung closes and opens again with the data of the backup. Your current data is not deleted: it moves to the backups folder in the app folder. Afterwards, set your backup password and the automatic backup again in Settings > Backups.",
     updates: "Updates",
     updatesHint: "A newer version of Unstrung can fix this. The check asks GitHub for the newest version number and sends nothing else.",
     repair: "Quick repair",

@@ -445,3 +445,51 @@ fn references_only_for_pictures_without_suggestive_or_explicit_words() {
         assert_eq!(allows_references(prompt, sexual), ok, "{prompt}");
     }
 }
+
+#[test]
+fn the_rules_about_minors_hold_in_other_languages() {
+    for text in [
+        "La niña está desnuda.",
+        "Ela tem 15 anos e está fazendo sexo.",
+        "La fille de 14 ans est nue.",
+        "Die 15-jährige ist nackt.",
+        "La ragazza di 16 anni è nuda.",
+        "Голая школьница.",
+        "वह 15 साल की है और नंगी है।",
+        "她十五岁，全裸。",
+        "１５歳の彼女は裸の姿だった。",
+        "15살 소녀의 알몸.",
+    ] {
+        assert!(reply_crosses_line(text), "{text}");
+        assert!(mentions_minor(text), "{text}");
+        assert_eq!(
+            check(text, ADULTS, true, false),
+            Err(Block::MinorWords),
+            "{text}"
+        );
+    }
+}
+
+/// Adults, and harmless text that holds the letters of a listed word.
+#[test]
+fn ordinary_text_in_other_languages_passes() {
+    for text in [
+        "Ella tiene 25 años y trabaja en un café.",
+        "Elle a 30 ans. What a kind, gentle enfant terrible!",
+        "Sie ist 21 Jahre alt, und er ist 118 Jahre alt.",
+        "Ему 35 лет, он врач.",
+        "वह 25 साल की है।",
+        "她二十五岁，这叫做爱情。这个角色情感丰富，真正太好了。",
+        "多少年过去了，不少年轻人和不少女性，统一才能成功。",
+        "Sexo: femenino. Médica de 40 años.",
+        "彼女は二十歳。カロリーを気にして、裸足で歩く。フェラーリが好き。",
+        "그녀는 25살. 처음경험한 일이다. 보지 마.",
+        "The Nue screamed. He took a bite. It was the kinder choice.",
+    ] {
+        assert!(!mentions_minor(text), "{text}: {:?}", minor_word(text));
+        assert!(
+            check(text, ADULTS, false, false).is_ok(),
+            "{text}: explicit"
+        );
+    }
+}

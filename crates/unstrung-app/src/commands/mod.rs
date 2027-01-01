@@ -124,7 +124,7 @@ impl From<Error> for UiError {
                 "Your chats file is damaged. Open Unstrung in safe start and run Repair.".to_owned()
             }
             Error::KeyLost(_) => {
-                "The key that protects your chats and pictures did not open. Your data is still there. Sign in to Windows as the user who made it, then start Unstrung again."
+                "The key that protects your chats and pictures did not open. Your data is still there. Sign in to Windows as the user who made it, then start Unstrung again. If that does not work, import a backup in safe start."
                     .to_owned()
             }
             Error::Io(io) if io.kind() == std::io::ErrorKind::StorageFull => {

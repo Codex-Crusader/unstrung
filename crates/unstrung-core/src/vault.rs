@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 const MAGIC: &[u8; 8] = b"UNSTRNG\x01";
 const NONCE_LEN: usize = 12;
 const DAMAGED_FILE: &str = "this picture is damaged, or it was saved with another key";
+pub(crate) const KEY_FILE: &str = "data.key";
 /// The first bytes of a plain SQLite file.
 const SQLITE_HEADER: &[u8; 16] = b"SQLite format 3\0";
 
@@ -221,8 +222,8 @@ pub fn seal_old_pictures(paths: &AppPaths) -> Result<usize> {
     Ok(sealed)
 }
 
-fn key_file(paths: &AppPaths) -> PathBuf {
-    paths.root().join("data.key")
+pub(crate) fn key_file(paths: &AppPaths) -> PathBuf {
+    paths.root().join(KEY_FILE)
 }
 
 /// The key of this app folder. Makes one only when no encrypted data exists
@@ -230,12 +231,7 @@ fn key_file(paths: &AppPaths) -> PathBuf {
 pub fn load_or_create(paths: &AppPaths) -> Result<DataKey> {
     let file = key_file(paths);
     if file.exists() {
-        let wrapped = std::fs::read(&file)?;
-        let master = unwrap(&wrapped)?;
-        let master: [u8; 32] = master
-            .try_into()
-            .map_err(|_| Error::KeyLost("data.key has the wrong length".into()))?;
-        return Ok(DataKey { master });
+        return read_key(&file);
     }
     let db = paths.database();
     if db.exists() && !is_plain_database(&db) {
@@ -249,10 +245,31 @@ pub fn load_or_create(paths: &AppPaths) -> Result<DataKey> {
             file.display()
         )));
     }
+    new_key(&file)
+}
+
+fn read_key(file: &Path) -> Result<DataKey> {
+    let master: [u8; 32] = unwrap(&std::fs::read(file)?)?
+        .try_into()
+        .map_err(|_| Error::KeyLost("data.key has the wrong length".into()))?;
+    Ok(DataKey { master })
+}
+
+fn new_key(file: &Path) -> Result<DataKey> {
     let key = DataKey::random()?;
-    crate::files::write_atomic(&file, &wrap(&key.master)?)?;
+    crate::files::write_atomic(file, &wrap(&key.master)?)?;
     log::info!("made a new data key");
     Ok(key)
+}
+
+/// The key in the staging folder `dir` of a backup import, made on first use.
+pub(crate) fn key_in(dir: &Path) -> Result<DataKey> {
+    let file = dir.join(KEY_FILE);
+    if file.exists() {
+        read_key(&file)
+    } else {
+        new_key(&file)
+    }
 }
 
 #[cfg(windows)]

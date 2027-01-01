@@ -9,9 +9,9 @@ async fn an_export_holds_the_chats_file_and_the_pictures_only() {
     let db = Db::open(&paths.database(), &paths.key().unwrap())
         .await
         .unwrap();
-    std::fs::write(paths.avatars().join("a.png"), b"avatar").unwrap();
+    std::fs::write(paths.avatars().join("a.png"), png()).unwrap();
     std::fs::create_dir_all(paths.gallery().join("1")).unwrap();
-    std::fs::write(paths.gallery().join("1").join("p.PNG"), b"picture").unwrap();
+    std::fs::write(paths.gallery().join("1").join("p.PNG"), png()).unwrap();
     std::fs::write(paths.gallery().join("1").join("notes.txt"), b"x").unwrap();
     std::fs::write(paths.logs().join("app.log"), b"log").unwrap();
     let to = dir.path().join("backup.zip");
@@ -424,8 +424,8 @@ async fn a_backup_of_real_data_opens() {
         }
     }
     let mut files = Vec::new();
-    pictures(&from.avatars(), "avatars", &mut files).unwrap();
-    pictures(&from.gallery(), "gallery", &mut files).unwrap();
+    pictures(&from.avatars(), "avatars", &mut files);
+    pictures(&from.gallery(), "gallery", &mut files);
     for (f, name) in files {
         // The temp home keeps its library in the app folder.
         let to = join_safe(paths.root(), &name).unwrap();
@@ -552,4 +552,336 @@ async fn a_newer_chats_file_or_a_bad_row_refuses_the_backup() {
     export(&db, &paths, &zip, "1").await.unwrap();
     let e = open(&paths, &zip).await.unwrap_err().to_string();
     assert!(e.contains("newer"), "{e}");
+}
+
+/// Imports `zip` with "Replace everything". `None` when the import refuses it.
+async fn replace_with(dir: &Path, zip: &Path) -> Option<(AppPaths, Db)> {
+    let (paths, db) = home(&dir.join("my-pc")).await;
+    let info = open(&paths, zip).await.ok()?;
+    ask_replace(&paths, &info.id).unwrap();
+    db.close().await;
+    apply_pending(&paths).unwrap();
+    let db = Db::open(&paths.database(), &paths.key().unwrap())
+        .await
+        .unwrap();
+    Some((paths, db))
+}
+
+/// Every table arrives with the same rows, and the settings of the data too.
+#[tokio::test]
+async fn a_backup_keeps_every_row_and_setting() {
+    let dir = tempfile::tempdir().unwrap();
+    let (paths, db) = home(&dir.path().join("other-pc")).await;
+    // Child rows before their parents, as a long-used file can have them.
+    for sql in [
+        "INSERT INTO messages (id, chat_id, parent_id, role, content, created_at)
+         SELECT 5, id, NULL, 'user', 'Hello.', 1 FROM chats",
+        "INSERT INTO messages (id, chat_id, parent_id, role, content, created_at)
+         SELECT 3, id, 5, 'character', 'Sit.', 2 FROM chats",
+        "UPDATE chats SET head_message_id = 3",
+        "INSERT INTO memories (chat_id, kind, content, source_message_id, created_at)
+         SELECT id, 'fact', 'Kai has a sister.', 3, 3 FROM chats",
+        "INSERT INTO growth_states SELECT 3, id, '{}', '{}', 4 FROM chats",
+        "INSERT INTO character_genomes SELECT id, 'h', '{}', 5 FROM characters",
+        "INSERT INTO character_memories (character_id, content, created_at)
+         SELECT id, 'Kai is a pilot.', 6 FROM characters",
+        "INSERT INTO world_info (character_id, keywords, content)
+         SELECT id, 'office', 'Rain.' FROM characters",
+    ] {
+        sqlx::query(sql).execute(db.pool()).await.unwrap();
+    }
+    let settings = [
+        ("first_run", "done"),
+        ("starters_version", crate::starters::STARTERS_VERSION),
+        ("character_growth", "on"),
+        ("notify_done", "off"),
+        ("ui_theme", "dark"),
+        ("chat_model", "hf.co/someone/model:Q4_K_M"),
+        (
+            "advanced_json",
+            r#"{"context":8192,"temperature":null,"min_p":null,"repeat_penalty":null,"think":true}"#,
+        ),
+    ];
+    for (key, value) in settings {
+        db.set_meta(key, value).await.unwrap();
+    }
+    let zip = dir.path().join("b.zip");
+    export(&db, &paths, &zip, "1").await.unwrap();
+    let (_, new) = replace_with(dir.path(), &zip).await.unwrap();
+    for (key, value) in settings {
+        assert_eq!(
+            new.meta(key).await.unwrap().as_deref(),
+            Some(value),
+            "{key}"
+        );
+    }
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'table'
+         AND name NOT LIKE 'sqlite_%' AND name NOT IN ('meta', '_sqlx_migrations')",
+    )
+    .fetch_all(new.pool())
+    .await
+    .unwrap();
+    for table in tables {
+        let columns: Vec<String> =
+            sqlx::query_scalar("SELECT 'quote(' || name || ')' FROM pragma_table_info(?)")
+                .bind(&table)
+                .fetch_all(new.pool())
+                .await
+                .unwrap();
+        let sql = format!("SELECT {} FROM {table} ORDER BY 1", columns.join("||','||"));
+        let old: Vec<String> = sqlx::query_scalar(&sql).fetch_all(db.pool()).await.unwrap();
+        let now: Vec<String> = sqlx::query_scalar(&sql)
+            .fetch_all(new.pool())
+            .await
+            .unwrap();
+        assert!(!old.is_empty(), "{table} has no row to test with");
+        assert_eq!(old, now, "{table}");
+    }
+}
+
+#[tokio::test]
+async fn a_replace_keeps_the_backup_settings_of_this_install() {
+    let dir = tempfile::tempdir().unwrap();
+    let (paths, info) = home_with_backup(dir.path()).await;
+    let live = Db::open(&paths.database(), &paths.key().unwrap())
+        .await
+        .unwrap();
+    set_password(&live, Some("correct horse")).await.unwrap();
+    live.set_meta("update_check", "off").await.unwrap();
+    let out = dir.path().join("out");
+    crate::autobackup::set_folder(&live, &paths, Some(&out))
+        .await
+        .unwrap();
+    keep_own_settings(&live, &paths, &info.id).await.unwrap();
+    live.close().await;
+    ask_replace(&paths, &info.id).unwrap();
+    apply_pending(&paths).unwrap();
+    let db = Db::open(&paths.database(), &paths.key().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(db.counts().await.unwrap(), [1, 2, 1, 1]);
+    assert!(status(&db, now_ms()).await.unwrap().password);
+    assert_eq!(
+        db.meta("update_check").await.unwrap().as_deref(),
+        Some("off")
+    );
+    let auto = crate::autobackup::status(&db).await.unwrap();
+    assert_eq!(auto.folder, Some(out));
+}
+
+#[tokio::test]
+async fn a_bad_picture_is_named_and_does_not_stop_the_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let (paths, db) = home(&dir.path().join("other-pc")).await;
+    let whole = dir.path().join("whole.zip");
+    let done = export(&db, &paths, &whole, "1").await.unwrap();
+    assert!(done.missing.is_empty(), "{:?}", done.missing);
+
+    let chat = paths.gallery().join("1");
+    // Encrypted with another key, empty, and an orphan that hides the count.
+    let other = crate::vault::DataKey::random().unwrap();
+    std::fs::write(chat.join("p.png"), other.seal(&png()).unwrap()).unwrap();
+    std::fs::write(chat.join("orphan.png"), png()).unwrap();
+    std::fs::write(paths.avatars().join("ren.png"), b"").unwrap();
+    let zip = dir.path().join("b.zip");
+    let done = export(&db, &paths, &zip, "1").await.unwrap();
+    assert_eq!(done.missing, ["avatars/ren.png", "gallery/1/p.png"]);
+    assert_eq!((done.avatars, done.pictures), (0, 1));
+    let info = open(&paths, &zip).await.unwrap();
+    assert_eq!((info.characters, info.chats), (1, 1), "the chats are saved");
+}
+
+/// The picture drive is gone for weeks: the last backup with pictures stays.
+#[tokio::test]
+async fn automatic_backups_never_delete_the_last_one_with_pictures() {
+    let dir = tempfile::tempdir().unwrap();
+    let (paths, db) = home(dir.path()).await;
+    let out = dir.path().join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    crate::autobackup::set_folder(&db, &paths, Some(&out))
+        .await
+        .unwrap();
+    let names = || {
+        let mut names: Vec<String> = std::fs::read_dir(&out)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    };
+    let week = crate::autobackup::EVERY_MS;
+    let start = now_ms();
+    let run = async |at: i64| {
+        crate::autobackup::run_if_due(&db, &paths, at, "1")
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    assert!(run(start).await.missing.is_empty());
+    let first = names().remove(0);
+    let away = dir.path().join("away");
+    std::fs::rename(paths.gallery(), &away).unwrap();
+
+    // The same day again, now without the pictures: the good one stays.
+    crate::autobackup::set_folder(&db, &paths, Some(&out))
+        .await
+        .unwrap();
+    assert_eq!(run(start).await.missing.len(), 1);
+    assert_eq!(names(), std::slice::from_ref(&first));
+    let pictures = ZipArchive::new(File::open(out.join(&first)).unwrap())
+        .unwrap()
+        .file_names()
+        .filter(|n| n.as_ref().unwrap().starts_with("gallery/"))
+        .count();
+    assert_eq!(pictures, 1);
+
+    for n in 1..=5 {
+        run(start + n * week).await;
+    }
+    assert_eq!(names().len(), 4);
+    assert_eq!(names()[0], first, "the only one with pictures");
+    assert_eq!(crate::autobackup::status(&db).await.unwrap().missing, 1);
+
+    std::fs::rename(&away, paths.gallery()).unwrap();
+    for n in 6..=8 {
+        run(start + n * week).await;
+    }
+    assert_eq!(
+        names().len(),
+        3,
+        "the old one goes when newer ones are complete"
+    );
+    assert!(!names().contains(&first));
+    assert_eq!(crate::autobackup::status(&db).await.unwrap().missing, 0);
+}
+
+#[tokio::test]
+async fn a_deleted_message_is_not_in_a_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let (paths, db) = home(dir.path()).await;
+    let secret = "the lighthouse keeper's secret ".repeat(40);
+    sqlx::query(
+        "INSERT INTO messages (chat_id, role, content, raw_content, created_at, deleted_at)
+         SELECT id, 'user', ?1, ?1, 1, 2 FROM chats",
+    )
+    .bind(&secret)
+    .execute(db.pool())
+    .await
+    .unwrap();
+    let zip = dir.path().join("b.zip");
+    export(&db, &paths, &zip, "1").await.unwrap();
+    let mut bytes = Vec::new();
+    ZipArchive::new(File::open(&zip).unwrap())
+        .unwrap()
+        .by_name(DATABASE)
+        .unwrap()
+        .read_to_end(&mut bytes)
+        .unwrap();
+    assert!(!bytes.windows(17).any(|w| w == b"lighthouse keeper"));
+    let here: i64 = sqlx::query_scalar("SELECT count(*) FROM messages WHERE deleted_at = 2")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(here, 1, "Undo still works in the app");
+}
+
+/// SECURITY.md: Windows lost the key, and the user imports a backup.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_backup_opens_and_replaces_after_windows_loses_the_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let (paths, db) = home(dir.path()).await;
+    let zip = dir.path().join("b.zip");
+    export(&db, &paths, &zip, "1").await.unwrap();
+    db.close().await;
+    let old_db = std::fs::read(paths.database()).unwrap();
+    let key_file = paths.root().join("data.key");
+    std::fs::write(&key_file, b"a key that Windows cannot open").unwrap();
+    // A new process: no key in memory.
+    let fresh = || AppPaths::at(paths.root().to_path_buf());
+
+    // A Replace that fails part way puts the lost key back too.
+    let now = fresh();
+    assert!(matches!(now.key(), Err(Error::KeyLost(_))));
+    let info = open(&now, &zip).await.unwrap();
+    ask_replace(&now, &info.id).unwrap();
+    let note = std::fs::read_to_string(now.backups().join(PENDING)).unwrap();
+    let stamp = note.split_whitespace().nth(1).unwrap().to_owned();
+    let block = now.library().join(format!("gallery-replaced-{stamp}"));
+    std::fs::write(&block, b"x").unwrap();
+    assert!(apply_pending(&fresh()).is_err());
+    std::fs::remove_file(&block).unwrap();
+    assert_eq!(
+        std::fs::read(&key_file).unwrap(),
+        b"a key that Windows cannot open"
+    );
+    assert_eq!(std::fs::read(paths.database()).unwrap(), old_db);
+    discard(&now, &info.id);
+
+    let now = fresh();
+    let info = open(&now, &zip).await.unwrap();
+    ask_replace(&now, &info.id).unwrap();
+    assert!(apply_pending(&fresh()).unwrap());
+    let now = fresh();
+    let db = Db::open(&now.database(), &now.key().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(db.counts().await.unwrap(), [1, 1, 1, 1]);
+    let picture = now.gallery().join("1").join("p.png");
+    assert_eq!(now.key().unwrap().read(&picture).unwrap(), png());
+    // The lost key and its data stay together, for the old Windows password.
+    let aside = std::fs::read_dir(now.backups())
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.join("data.key").exists())
+        .unwrap();
+    assert_eq!(
+        std::fs::read(aside.join("data.key")).unwrap(),
+        b"a key that Windows cannot open"
+    );
+    assert_eq!(std::fs::read(aside.join(DATABASE)).unwrap(), old_db);
+}
+
+/// 0.4.3 saved this 18+ card. The word lists know more languages now, and
+/// must not lock its user out of the backup.
+#[tokio::test]
+async fn an_adult_card_that_the_word_lists_react_to_still_imports() {
+    let dir = tempfile::tempdir().unwrap();
+    let (paths, db) = home(&dir.path().join("other-pc")).await;
+    let fields = CharacterFields {
+        name: "Lucía".into(),
+        personality: "Sexo: femenino. Médica con 10 años de experiencia. Tiene dos niños.".into(),
+        greeting: "Hola.".into(),
+        default_tone: "casual".into(),
+        default_reply_style: "texting".into(),
+        age: 40,
+        is_adult: true,
+        ..Default::default()
+    };
+    db.insert_character(&fields, None, "{}").await.unwrap();
+    // The import refuses a zip with these names, so the export leaves them out.
+    std::fs::write(paths.avatars().join("old.jpg"), png()).unwrap();
+    let zip = dir.path().join("b.zip");
+    export(&db, &paths, &zip, "1").await.unwrap();
+
+    let other = tempfile::tempdir().unwrap();
+    let (paths2, live) = home(other.path()).await;
+    let info = open(&paths2, &zip).await.unwrap();
+    let added = add_characters(&live, &paths2, &info.id).await.unwrap();
+    assert_eq!(added.characters, 1);
+    let lucia = live.characters().await.unwrap().pop().unwrap();
+    assert!(
+        lucia.name == "Lucía" && !lucia.is_adult,
+        "a general character"
+    );
+
+    let (_, new) = replace_with(dir.path(), &zip).await.unwrap();
+    let lucia = new.characters().await.unwrap().pop().unwrap();
+    assert!(
+        lucia.is_adult,
+        "its pictures stay hidden with adult content off"
+    );
+    assert!(!crate::content::adult_people(&lucia, None));
 }

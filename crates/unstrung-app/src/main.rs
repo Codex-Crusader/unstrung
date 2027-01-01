@@ -305,6 +305,7 @@ fn main() {
                 safe: safe_reason,
                 error: String::new(),
                 self_test,
+                picked_backup: std::sync::Mutex::default(),
             };
             if self_test {
                 selftest::arm_timeout(app.handle().clone());
@@ -494,6 +495,10 @@ fn hourly_upkeep(app: &tauri::AppHandle) {
                 Ok(None) => {}
                 Err(e) => log::warn!("could not make the daily copy of the chats: {e}"),
             }
+            let undo_ended = unstrung_core::db::now_ms() - unstrung_core::library::UNDO_MS;
+            if let Err(e) = db.purge_deleted_messages(undo_ended).await {
+                log::warn!("could not remove the deleted messages: {e}");
+            }
             unstrung_core::sidecar::trim_log(&state.paths);
             // An export or a library move holds the files, and a purge then could
             // delete a picture under them. The next hour tries again.
@@ -517,9 +522,10 @@ fn hourly_upkeep(app: &tauri::AppHandle) {
                 .await
                 {
                     Ok(Some(done)) => log::info!(
-                        "automatic backup: {} bytes, {} pictures",
+                        "automatic backup: {} bytes, {} pictures, {} missing",
                         done.bytes,
-                        done.pictures
+                        done.pictures,
+                        done.missing.len()
                     ),
                     Ok(None) => {}
                     Err(e) => log::warn!("the automatic backup failed: {e}"),
@@ -547,6 +553,9 @@ async fn open_core(paths: AppPaths) -> unstrung_core::Result<AppState> {
         unstrung_core::library::purge_deleted_chats(&db, &paths, unstrung_core::db::now_ms()).await
     {
         log::warn!("could not remove the chats deleted more than 7 days ago: {e}");
+    }
+    if let Err(e) = db.purge_deleted_messages(i64::MAX).await {
+        log::warn!("could not remove the deleted messages: {e}");
     }
     unstrung_core::avatar::clear_staging(&paths);
     unstrung_core::backup::clear_leftovers(&paths);
@@ -593,7 +602,6 @@ async fn open_core(paths: AppPaths) -> unstrung_core::Result<AppState> {
         pictures,
         notify: std::sync::atomic::AtomicBool::new(notify),
         files: state::FileGuard::default(),
-        picked_backup: std::sync::Mutex::default(),
     })
 }
 

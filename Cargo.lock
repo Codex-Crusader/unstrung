@@ -5251,7 +5251,7 @@ dependencies = [
 
 [[package]]
 name = "unstrung-app"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "log",
  "rfd",
@@ -5269,7 +5269,7 @@ dependencies = [
 
 [[package]]
 name = "unstrung-core"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "aes-gcm 0.11.1",
  "argon2",
@@ -5301,7 +5301,7 @@ dependencies = [
 
 [[package]]
 name = "unstrung-quality"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "log",
  "serde",

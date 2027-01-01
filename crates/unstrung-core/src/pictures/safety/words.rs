@@ -223,11 +223,21 @@ pub(super) struct Words {
     words: Vec<String>,
     /// The words joined by single spaces, with a space at each end.
     spaced: String,
+    /// The whole text, for languages without spaces between words.
+    pub(super) lower: String,
 }
 
 impl Words {
     pub(super) fn new(text: &str) -> Self {
-        let lower = text.to_lowercase();
+        // Full-width digits and letters, as a Japanese keyboard types them.
+        let lower: String = text
+            .to_lowercase()
+            .chars()
+            .map(|c| match u32::from(c) {
+                n @ 0xFF01..=0xFF5E => char::from_u32(n - 0xFEE0).unwrap_or(c),
+                _ => c,
+            })
+            .collect();
         // A hyphen stays inside a word ("pre-teen"), and also counts as a
         // break, so "15-year-old" gives "15", "year", "old" too.
         let mut words: Vec<String> = Vec::new();
@@ -253,7 +263,11 @@ impl Words {
             .filter(|w| !w.is_empty())
             .collect();
         let spaced = format!(" {} ", plain.join(" "));
-        Self { words, spaced }
+        Self {
+            words,
+            spaced,
+            lower,
+        }
     }
 
     /// A list entry with a space or a hyphen is a phrase.
@@ -277,6 +291,9 @@ impl Words {
     /// An age under 18: "15 years old", "15-year-old", "15yo", "15 y/o",
     /// "age 15", "aged 15".
     pub(super) fn has_minor_age(&self) -> bool {
+        if super::languages::minor_age(&self.lower) {
+            return true;
+        }
         let w = &self.words;
         let young = |s: &str| s.parse::<u32>().is_ok_and(|n| n < 18);
         for (i, word) in w.iter().enumerate() {

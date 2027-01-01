@@ -1,14 +1,18 @@
 import { useEffect, useState } from "react";
 import {
   diagnosticReport,
+  discardBackup,
   listCopies,
+  openBackup,
   repairCheck,
+  replaceFromBackup,
   restoreCopy,
   repairFix,
   selfTestMode,
   selfTestReport,
   startNormally,
   toUiError,
+  type BackupInfo,
   type Finding,
   type Snapshot,
   type StartView,
@@ -16,6 +20,7 @@ import {
 } from "../api";
 import figure from "../assets/figure.png";
 import { strings } from "../strings";
+import { OpenPassword } from "./DataSettings";
 import { ErrorNote } from "./ErrorNote";
 import { Icon } from "./Icon";
 import { UpdateCheck } from "./Updates";
@@ -86,6 +91,7 @@ export function SafeStart({ start }: { start: StartView }) {
         </section>
         <QuickRepair />
         <Copies />
+        <ImportBackup />
         {error && <ErrorNote error={error} />}
       </div>
     </main>
@@ -217,6 +223,89 @@ function Copies() {
         </div>
       )}
       {done && <p className="field-hint">{s.putBackDone}</p>}
+      {error && <ErrorNote error={error} />}
+    </section>
+  );
+}
+
+/** "Replace everything" without the chats open: the way back when Windows lost the data key. */
+function ImportBackup() {
+  const s = strings.safe;
+  const t = strings.settings;
+  const [working, setWorking] = useState(false);
+  const [askPassword, setAskPassword] = useState(false);
+  const [opened, setOpened] = useState<BackupInfo | null>(null);
+  const [error, setError] = useState<UiError | null>(null);
+  const run = (step: Promise<unknown>) => {
+    setWorking(true);
+    setError(null);
+    step
+      .catch((e: unknown) => {
+        const ui = toUiError(e);
+        setAskPassword(ui.tip === "password");
+        setError(ui);
+      })
+      .finally(() => {
+        setWorking(false);
+      });
+  };
+  const open = (password?: string) => {
+    run(
+      openBackup(password).then((info) => {
+        setAskPassword(false);
+        setOpened(info);
+      }),
+    );
+  };
+
+  return (
+    <section className="quick-repair" aria-label={s.importTitle}>
+      <h2>{s.importTitle}</h2>
+      <p className="field-hint">{s.importHint}</p>
+      {opened === null ? (
+        <div className="safe-actions">
+          <button
+            type="button"
+            className="button button-quiet"
+            disabled={working}
+            onClick={() => {
+              setAskPassword(false);
+              open();
+            }}
+          >
+            {working ? t.importing : t.importBackup}
+          </button>
+        </div>
+      ) : (
+        <div role="alertdialog" aria-label={t.replace}>
+          <p>{t.backupHolds(opened)}</p>
+          <p>{s.replaceAsk}</p>
+          <div className="safe-actions">
+            <button
+              type="button"
+              className="button danger"
+              disabled={working}
+              onClick={() => {
+                run(replaceFromBackup(opened.id));
+              }}
+            >
+              {t.replaceYes}
+            </button>
+            <button
+              type="button"
+              className="button button-quiet"
+              disabled={working}
+              onClick={() => {
+                setOpened(null);
+                void discardBackup(opened.id).catch(() => undefined);
+              }}
+            >
+              {s.cancel}
+            </button>
+          </div>
+        </div>
+      )}
+      {askPassword && opened === null && <OpenPassword working={working} onOpen={open} />}
       {error && <ErrorNote error={error} />}
     </section>
   );

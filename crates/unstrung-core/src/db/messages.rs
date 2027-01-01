@@ -1,6 +1,7 @@
 use super::{Db, now_ms};
 use crate::error::{Error, Result};
 use serde::Serialize;
+use sqlx::{Connection, SqliteConnection};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Message {
@@ -30,7 +31,41 @@ pub struct NewMessage<'a> {
     pub sampler_json: Option<&'a str>,
 }
 
+/// Removes the messages deleted before `before` (ms) for good. Facts and
+/// feelings that came from them go too; a picture stays in the gallery.
+pub(crate) async fn purge_deleted(conn: &mut SqliteConnection, before: i64) -> Result<u64> {
+    let mut tx = conn.begin().await?;
+    // Detached first: a delete that runs down a long thread, message by
+    // message, hits SQLite's limit of 1000 levels.
+    sqlx::query(
+        "UPDATE messages SET parent_id = NULL
+         WHERE parent_id IN (SELECT id FROM messages WHERE deleted_at < ?)",
+    )
+    .bind(before)
+    .execute(&mut *tx)
+    .await?;
+    let gone = sqlx::query("DELETE FROM messages WHERE deleted_at < ?")
+        .bind(before)
+        .execute(&mut *tx)
+        .await?;
+    // A new message can get the id of a purged one.
+    sqlx::query(
+        "UPDATE chats SET context_start_id = NULL
+         WHERE context_start_id NOT IN (SELECT id FROM messages)",
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(gone.rows_affected())
+}
+
 impl Db {
+    /// See `purge_deleted`.
+    pub async fn purge_deleted_messages(&self, before: i64) -> Result<u64> {
+        let mut conn = self.pool.acquire().await?;
+        purge_deleted(&mut conn, before).await
+    }
+
     /// A message of this chat that is not deleted.
     pub async fn message(&self, chat_id: i64, id: i64) -> Result<Message> {
         sqlx::query_as!(
@@ -184,9 +219,10 @@ impl Db {
         Ok(())
     }
 
-    /// Undoes `delete_subtree` with the same `stamp`.
-    pub async fn restore_subtree(&self, chat_id: i64, id: i64, stamp: i64) -> Result<()> {
-        sqlx::query!(
+    /// Undoes `delete_subtree` with the same `stamp`. Returns how many
+    /// messages came back: 0 when they are purged.
+    pub async fn restore_subtree(&self, chat_id: i64, id: i64, stamp: i64) -> Result<u64> {
+        let done = sqlx::query!(
             "WITH RECURSIVE sub(id) AS (
                  SELECT id FROM messages WHERE id = ?1 AND chat_id = ?2
                  UNION ALL
@@ -200,7 +236,7 @@ impl Db {
         )
         .execute(&self.pool)
         .await?;
-        Ok(())
+        Ok(done.rows_affected())
     }
 
     /// Copies a path of messages into another chat and makes the last one the head.

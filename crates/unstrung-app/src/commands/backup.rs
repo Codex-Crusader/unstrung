@@ -1,6 +1,7 @@
 //! Commands for backups and for the space that the data takes on disk.
 
 use super::*;
+use tauri::Manager;
 
 /// When the last backup was made, and whether to remind the user now.
 #[tauri::command]
@@ -93,12 +94,12 @@ pub async fn stop_auto_backup(
 #[tauri::command]
 pub async fn open_backup(
     window: tauri::WebviewWindow,
-    state: State<'_, AppState>,
+    // Not `AppState`: safe start has none, and it can import a backup too.
+    info: State<'_, crate::safe::StartInfo>,
     password: Option<String>,
 ) -> CmdResult<Option<unstrung_core::backup::BackupInfo>> {
     let picked = if password.is_some() {
-        state
-            .picked_backup
+        info.picked_backup
             .lock()
             .map_err(|_| Error::Busy)?
             .clone()
@@ -113,11 +114,11 @@ pub async fn open_backup(
             return Ok(None);
         };
         let path = file.path().to_path_buf();
-        *state.picked_backup.lock().map_err(|_| Error::Busy)? = Some(path.clone());
+        *info.picked_backup.lock().map_err(|_| Error::Busy)? = Some(path.clone());
         path
     };
     Ok(Some(
-        unstrung_core::backup::open_with(&state.paths, &picked, password).await?,
+        unstrung_core::backup::open_with(&info.paths, &picked, password).await?,
     ))
 }
 
@@ -142,17 +143,30 @@ pub async fn add_from_backup(
 #[tauri::command]
 pub async fn replace_from_backup(
     app: tauri::AppHandle,
-    state: State<'_, AppState>,
+    info: State<'_, crate::safe::StartInfo>,
     id: String,
 ) -> CmdResult<()> {
-    // A running reply or picture would write to the old data, and a
-    // running export would stop half way.
-    state.chats.idle()?;
-    let _files = state.files.take()?;
-    unstrung_core::backup::ask_replace(&state.paths, &id)?;
+    let state = app.try_state::<AppState>();
+    let _files = match &state {
+        Some(state) => {
+            // A running reply or picture would write to the old data, and a
+            // running export would stop half way.
+            state.chats.idle()?;
+            let files = state.files.take()?;
+            unstrung_core::backup::keep_own_settings(state.chats.db(), &info.paths, &id).await?;
+            Some(files)
+        }
+        // Safe start. The failed starts must not force the next one into
+        // safe start again.
+        None => {
+            unstrung_core::start::clear(&info.paths)?;
+            None
+        }
+    };
+    unstrung_core::backup::ask_replace(&info.paths, &id)?;
     log::info!("restart to replace the data with a backup");
     if let Err(e) = crate::instance::relaunch(&app, false) {
-        unstrung_core::backup::cancel_replace(&state.paths);
+        unstrung_core::backup::cancel_replace(&info.paths);
         return Err(e.into());
     }
     Ok(())
@@ -247,8 +261,8 @@ pub async fn free_up_space(state: State<'_, AppState>, ids: Vec<String>) -> CmdR
 /// Async, and the delete in a blocking task: an opened backup can hold
 /// thousands of pictures, which would freeze the window.
 #[tauri::command]
-pub async fn discard_backup(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    let paths = state.paths.clone();
+pub async fn discard_backup(info: State<'_, crate::safe::StartInfo>, id: String) -> CmdResult<()> {
+    let paths = info.paths.clone();
     let _ = tauri::async_runtime::spawn_blocking(move || {
         unstrung_core::backup::discard(&paths, &id);
     })

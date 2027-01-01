@@ -17,6 +17,7 @@ pub use history::{CharacterStats, MIN_SEARCH_CHARS, SearchHit, Transcript, searc
 pub use images::{GalleryImage, Image, NewImage};
 pub use kept::{CharacterMemory, Kept, MEMORY_MODES};
 pub use memories::Memory;
+pub(crate) use messages::purge_deleted;
 pub use messages::{Message, NewMessage};
 pub use personas::{Persona, PersonaFields};
 
@@ -172,6 +173,21 @@ pub async fn encrypt_old_copies(backups: &Path, key: &DataKey) -> usize {
     done
 }
 
+/// Drops every trigger and view. The app makes none.
+async fn drop_programs(pool: &SqlitePool) -> Result<()> {
+    let found: Vec<(String, String)> =
+        sqlx::query_as("SELECT type, name FROM sqlite_master WHERE type IN ('trigger', 'view')")
+            .fetch_all(pool)
+            .await?;
+    for (kind, name) in found {
+        log::warn!("removed a {kind} that Unstrung did not make: {name:?}");
+        // A view takes its own triggers with it, so one can be gone already.
+        let sql = format!("DROP {kind} IF EXISTS \"{}\"", name.replace('"', "\"\""));
+        sqlx::query(&sql).execute(pool).await?;
+    }
+    Ok(())
+}
+
 async fn quick_check(pool: &SqlitePool) -> Result<bool> {
     let row: (String,) = sqlx::query_as("PRAGMA quick_check").fetch_one(pool).await?;
     Ok(row.0 == "ok")
@@ -222,7 +238,8 @@ impl Db {
             .journal_mode(SqliteJournalMode::Wal)
             .synchronous(SqliteSynchronous::Normal)
             .busy_timeout(Duration::from_secs(5))
-            .foreign_keys(true);
+            .foreign_keys(true)
+            .pragma("trusted_schema", "OFF");
         let pool = SqlitePoolOptions::new()
             .max_connections(1)
             .connect_with(options)
@@ -273,6 +290,7 @@ impl Db {
             }
             _ => {}
         }
+        drop_programs(&pool).await?;
         MIGRATOR.run(&pool).await?;
         let db = Self { pool };
         // A new database starts the welcome flow ("pending", until it ends
@@ -292,6 +310,54 @@ impl Db {
         db.set_meta("prompt_version", &crate::prompt::PROMPT_VERSION.to_string())
             .await?;
         Ok(db)
+    }
+
+    /// Copies the rows of every table that this app knows from the chats file
+    /// `from` (same schema) into this new one. Returns the settings of
+    /// `from`, which the caller must check.
+    pub(crate) async fn copy_rows_from(
+        &self,
+        from: &Path,
+        key: &DataKey,
+    ) -> Result<Vec<(String, String)>> {
+        let mut conn = self.pool.acquire().await?;
+        sqlx::query("ATTACH DATABASE ?1 AS incoming KEY ?2")
+            .bind(from.to_string_lossy().into_owned())
+            .bind(key.database_key())
+            .execute(&mut *conn)
+            .await?;
+        // The names come from this file, never from the other one.
+        let tables: Vec<String> = sqlx::query_scalar(
+            "SELECT name FROM main.sqlite_master WHERE type = 'table'
+             AND name NOT LIKE 'sqlite_%' AND name NOT IN ('meta', '_sqlx_migrations')",
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+        let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+        // Rows point at rows that come later. The commit checks them all.
+        sqlx::query("PRAGMA defer_foreign_keys = ON")
+            .execute(&mut *tx)
+            .await?;
+        for table in tables {
+            let columns: Vec<String> =
+                sqlx::query_scalar("SELECT '\"' || name || '\"' FROM pragma_table_info(?, 'main')")
+                    .bind(&table)
+                    .fetch_all(&mut *tx)
+                    .await?;
+            let columns = columns.join(", ");
+            let sql = format!(
+                "INSERT INTO main.\"{table}\" ({columns}) SELECT {columns} FROM incoming.\"{table}\""
+            );
+            sqlx::query(&sql).execute(&mut *tx).await?;
+        }
+        let settings = sqlx::query_as("SELECT key, value FROM incoming.meta")
+            .fetch_all(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        sqlx::query("DETACH DATABASE incoming")
+            .execute(&mut *conn)
+            .await?;
+        Ok(settings)
     }
 
     pub async fn close(&self) {
@@ -344,6 +410,17 @@ impl Db {
         Ok(sqlx::query_scalar!("SELECT file_path FROM images")
             .fetch_all(&self.pool)
             .await?)
+    }
+
+    /// Every picture that the chats file names, as its name in a backup zip.
+    pub async fn picture_names(&self) -> Result<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT 'gallery/' || replace(file_path, '\\', '/') FROM images
+             UNION SELECT avatar_path FROM characters WHERE avatar_path IS NOT NULL
+             UNION SELECT avatar_path FROM personas WHERE avatar_path IS NOT NULL",
+        )
+        .fetch_all(&self.pool)
+        .await?)
     }
 
     /// Characters, personas, chats (not deleted) and pictures.

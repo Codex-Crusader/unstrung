@@ -1023,3 +1023,49 @@ mod growth {
         }
     }
 }
+
+/// A long thread: SQLite stops a cascade at 1000 levels.
+#[tokio::test]
+async fn deleted_messages_go_for_good_and_the_rest_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(&dir.path().join("app.db"), &crate::vault::DataKey::test())
+        .await
+        .unwrap();
+    let id = db.insert_character(&ren(), None, "{}").await.unwrap();
+    let character = db.character(id).await.unwrap();
+    let chat = db.create_chat(&character, None, "", true).await.unwrap();
+    sqlx::query(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+         INSERT INTO messages (id, chat_id, parent_id, role, content, created_at)
+         SELECT i + 100000, ?, CASE WHEN i = 1 THEN NULL ELSE i + 99999 END, 'user', 'x', i FROM n",
+    )
+    .bind(chat)
+    .execute(db.pool())
+    .await
+    .unwrap();
+    let count = async || -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM messages WHERE id > 100000")
+            .fetch_one(db.pool())
+            .await
+            .unwrap()
+    };
+    db.set_context_start(chat, Some(100_020)).await.unwrap();
+    db.delete_subtree(chat, 100_011, 50).await.unwrap();
+    assert_eq!(
+        db.purge_deleted_messages(50).await.unwrap(),
+        0,
+        "Undo still works"
+    );
+    assert_eq!(db.purge_deleted_messages(51).await.unwrap(), 2990);
+    assert_eq!(count().await, 10);
+    assert_eq!(
+        db.restore_subtree(chat, 100_011, 50).await.unwrap(),
+        0,
+        "too late for Undo"
+    );
+    assert_eq!(db.chat(chat).await.unwrap().context_start_id, None);
+    assert_eq!(
+        db.tree_links(chat).await.unwrap().last(),
+        Some(&(100_010, Some(100_009)))
+    );
+}

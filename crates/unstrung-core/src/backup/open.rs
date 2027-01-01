@@ -59,6 +59,16 @@ pub(super) fn staging(paths: &AppPaths, id: &str) -> Result<(PathBuf, PathBuf)> 
     ))
 }
 
+/// The key for the staged files. When Windows cannot open this install's key
+/// any more, the import gets a new one in its folder, and a Replace puts it in
+/// place of the lost one. The lost one is never deleted.
+pub(super) fn staging_key(paths: &AppPaths, dir: &Path) -> Result<crate::vault::DataKey> {
+    match paths.key() {
+        Err(Error::KeyLost(_)) => crate::vault::key_in(dir),
+        key => key,
+    }
+}
+
 /// Removes the staged files of import `id`.
 pub fn discard(paths: &AppPaths, id: &str) {
     let Ok((dir, gallery)) = staging(paths, id) else {
@@ -102,6 +112,11 @@ pub(super) fn read_exact_size(
         return Err(not_a_backup("a file is damaged (wrong size)"));
     }
     Ok(())
+}
+
+pub(super) fn gallery_picture(bytes: &[u8]) -> bool {
+    use image::ImageFormat::{Jpeg, Png, WebP};
+    matches!(image::guess_format(bytes), Ok(Png | Jpeg | WebP))
 }
 
 /// Checks every name and size in the zip, then unpacks the backup into the
@@ -199,12 +214,18 @@ pub(super) fn unpack(
             None => read_exact_size(entry, size, &mut &mut *out),
         }
     };
-    has_room(&paths.backups(), total)?;
+    // The chats file is there twice while `rebuild` copies it.
+    let database: u64 = plan
+        .iter()
+        .filter(|p| p.1 == Part::Database)
+        .map(|p| p.3)
+        .sum();
+    has_room(&paths.backups(), total + database)?;
     has_room(&paths.library(), pictures)?;
     let (dir, gallery) = staging(paths, id)?;
-    let key = paths.key()?;
     let unpacked = (|| -> Result<Manifest> {
         std::fs::create_dir_all(dir.join("avatars"))?;
+        let key = staging_key(paths, &dir)?;
         std::fs::create_dir_all(&gallery)?;
         for (i, part, name, size) in &plan {
             if *part == Part::Manifest {
@@ -212,7 +233,7 @@ pub(super) fn unpack(
             }
             let mut entry = zip.by_index(*i).map_err(|e| not_a_backup(&e.to_string()))?;
             if *part == Part::Database {
-                let mut out = File::create(dir.join(DATABASE))?;
+                let mut out = File::create(dir.join(INCOMING))?;
                 read(&mut entry, name, *size, &mut out)?;
                 out.sync_all()?;
                 continue;
@@ -226,15 +247,7 @@ pub(super) fn unpack(
                     key.write(&join_safe(&dir, name)?, &clean)?;
                 }
                 _ => {
-                    let kind = image::guess_format(&bytes).ok();
-                    if !matches!(
-                        kind,
-                        Some(
-                            image::ImageFormat::Png
-                                | image::ImageFormat::Jpeg
-                                | image::ImageFormat::WebP
-                        )
-                    ) {
+                    if !gallery_picture(&bytes) {
                         return Err(not_a_backup(&format!("{name} is not a picture")));
                     }
                     let rel = name.strip_prefix("gallery/").unwrap_or(name);
@@ -313,8 +326,14 @@ pub(super) async fn check_rows(db: &Db) -> Result<[i64; 4]> {
         not_a_backup(&format!("{what} {name} fails a check ({why})"))
     };
     for c in db.characters().await? {
-        crate::library::check_character(&character_fields(&c))
-            .map_err(|e| bad("the character", &c.name, &e))?;
+        let mut fields = character_fields(&c);
+        // The word check of an 18+ card can be stricter than in the version
+        // that saved it, and must not lock the user out of the backup. The
+        // chat checks the card text again, so such a card stays general.
+        if fields.age >= crate::library::ADULT_AGE {
+            fields.is_adult = false;
+        }
+        crate::library::check_character(&fields).map_err(|e| bad("the character", &c.name, &e))?;
         if !avatar_ok(c.avatar_path.as_deref()) {
             return Err(bad("the character", &c.name, &"picture path"));
         }
@@ -338,34 +357,24 @@ pub(super) async fn check_staged(
     manifest: Manifest,
 ) -> Result<BackupInfo> {
     let (dir, _) = staging(paths, id)?;
-    let file = dir.join(DATABASE);
-    // The chats file comes plain out of the zip. It stays here until the
-    // user restores or closes the backup, so it is encrypted at once.
-    if crate::vault::is_plain_database(&file)
-        && crate::db::encrypt_plain(&file, &paths.key()?)
-            .await
-            .is_err()
-    {
-        return Err(not_a_backup("the chats file in it is damaged"));
-    }
-    match Db::integrity_check_file(&file, &paths.key()?).await {
+    let file = dir.join(INCOMING);
+    let key = staging_key(paths, &dir)?;
+    match Db::integrity_check_file(&file, &key).await {
         Ok(Some(problems)) if problems.is_empty() => {}
         _ => return Err(not_a_backup("the chats file in it is damaged")),
     }
-    let key = paths.key()?;
     let schema = Db::schema_of_file(&file, &key)
         .await
         .map_err(|_| not_a_backup("it holds no Unstrung chats file"))?;
     if schema > crate::db::newest_schema() {
         return Err(newer_version());
     }
-    // Brings an older backup up to this version, in the staging folder.
-    let db = Db::open(&file, &key).await?;
-    // The 18+ confirmation is for this install, not something a file brings.
-    let counts = match crate::content::set_adult(&db, false).await {
-        Ok(()) => check_rows(&db).await,
-        Err(e) => Err(e),
-    };
+    if let Err(e) = rebuild(&dir, &key).await {
+        log::warn!("the chats file of the backup could not be copied: {e}");
+        return Err(not_a_backup("the chats file in it is damaged"));
+    }
+    let db = Db::open(&dir.join(DATABASE), &key).await?;
+    let counts = check_rows(&db).await;
     db.close().await;
     let [characters, personas, chats, pictures] = counts?;
     Ok(BackupInfo {

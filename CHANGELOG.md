@@ -8,6 +8,15 @@ stops when the section is missing.
 
 ## Unreleased
 
+## 0.4.4
+
+- Import backup is stricter about what it takes: your data and the known settings. Replace everything keeps the backup password, the automatic backup and the update setting of this PC.
+- You can now import a backup in safe start. Before, if Windows lost the key to your data, Unstrung told you to import a backup, but there was no way to do it.
+- A picture that is missing or damaged no longer stops a backup or goes missing without a word. The backup saves everything else and names the pictures that are not in it.
+- The automatic backup never deletes the last backup that has all your pictures, also when your picture drive is away for weeks.
+- A deleted message is now really deleted: after one hour, or when you start Unstrung again. Before, its text stayed in the chats file and went into every backup.
+- The checks that keep people under 18 out of sexual content now also know common words in Spanish, Portuguese, French, German, Italian, Russian, Hindi, Chinese, Japanese and Korean. Before, they knew only English.
+
 ## 0.4.3
 
 - Security update of serde_json to 1.0.157 (RUSTSEC-2026-0650). Before, a character card or a chat file that someone made for this purpose could crash Unstrung when you imported it. Now Unstrung refuses the file.

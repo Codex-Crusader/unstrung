@@ -3,7 +3,8 @@
 use super::*;
 
 /// The note that asks the next start to replace the data with a backup:
-/// `<import id> <time>`.
+/// `<import id> <time>`, and `key` when the backup brings a new data key
+/// because Windows cannot open the one in the app folder.
 pub(super) const PENDING: &str = "pending-import.txt";
 
 pub(super) fn digits(text: &str) -> bool {
@@ -17,7 +18,8 @@ pub fn ask_replace(paths: &AppPaths, id: &str) -> Result<()> {
     if !staged.join(DATABASE).exists() {
         return Err(Error::Invalid("this backup is no longer open".into()));
     }
-    let note = format!("{id} {}", now_ms());
+    let new_key = staged.join(crate::vault::KEY_FILE).exists();
+    let note = format!("{id} {}{}", now_ms(), if new_key { " key" } else { "" });
     crate::files::write_atomic(&paths.backups().join(PENDING), note.as_bytes())
 }
 
@@ -39,6 +41,7 @@ pub(super) fn replace_moves(
     paths: &AppPaths,
     id: &str,
     stamp: &str,
+    new_key: bool,
 ) -> Result<Vec<(PathBuf, PathBuf)>> {
     if !digits(stamp) {
         return Err(Error::Invalid("the import note is damaged".into()));
@@ -65,6 +68,13 @@ pub(super) fn replace_moves(
     }
     moves.push((staged.join("avatars"), paths.avatars()));
     moves.push((staged_gallery, paths.gallery()));
+    if new_key {
+        // The lost key stays with the data that it protects: the old Windows
+        // password can still open both.
+        let (name, live) = (crate::vault::KEY_FILE, crate::vault::key_file(paths));
+        moves.push((live.clone(), aside.join(name)));
+        moves.push((staged.join(name), live));
+    }
     Ok(moves)
 }
 
@@ -100,7 +110,8 @@ pub fn apply_pending(paths: &AppPaths) -> Result<bool> {
     let (Some(id), Some(stamp)) = (parts.next(), parts.next()) else {
         return Err(give_up(Error::Invalid("the import note is damaged".into())));
     };
-    let moves = replace_moves(paths, id, stamp).map_err(give_up)?;
+    let new_key = parts.next() == Some("key");
+    let moves = replace_moves(paths, id, stamp, new_key).map_err(give_up)?;
     let aside = paths.backups().join(format!("replaced-import-{stamp}"));
     if aside.exists() {
         // An earlier start stopped part way (a crash or a power cut).

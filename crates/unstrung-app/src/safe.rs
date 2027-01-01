@@ -18,6 +18,9 @@ pub struct StartInfo {
     /// Why the chat data did not open, for `SafeReason::DataDidNotOpen`.
     pub error: String,
     pub self_test: bool,
+    /// The backup zip that the user picked last, for a second try with its
+    /// password.
+    pub picked_backup: std::sync::Mutex<Option<std::path::PathBuf>>,
 }
 
 #[derive(Serialize)]

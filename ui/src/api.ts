@@ -309,6 +309,8 @@ export interface Exported {
   bytes: number;
   avatars: number;
   pictures: number;
+  /** Names of the pictures that could not be read, so they are not in the backup. */
+  missing: string[];
 }
 /** Opens a save picker. `null` when the user closes it. */
 export const exportBackup = () => invoke<Exported | null>("export_backup");
@@ -329,6 +331,8 @@ export interface AutoBackup {
   last_ms: number | null;
   /** Why the last try failed, until one works. */
   error: string | null;
+  /** How many pictures the last backup could not read. */
+  missing: number;
 }
 export const autoBackupStatus = () => invoke<AutoBackup>("auto_backup_status");
 /** null when the user closes the folder picker. */

@@ -8,10 +8,12 @@
 //!
 //! Limit: this is a word filter. It does not see the picture, so it cannot
 //! catch a model that draws an adult who looks young, or words spelled to
-//! get past it. The age rules carry the main protection.
+//! get past it. Outside English it knows only the plain words of the
+//! languages in `languages`. The age rules carry the main protection.
 
 use crate::library::ADULT_AGE;
 
+mod languages;
 #[cfg(test)]
 mod tests;
 mod words;
@@ -76,9 +78,13 @@ pub fn check(
     scene_sexual: bool,
 ) -> Result<Rules, Block> {
     let words = Words::new(prompt);
-    let explicit = scene_sexual || words.any(EXPLICIT) || words.any_start(EXPLICIT_STARTS);
+    let explicit = scene_sexual
+        || words.any(EXPLICIT)
+        || words.any_start(EXPLICIT_STARTS)
+        || languages::explicit(&words);
     let suggestive = words.any(SUGGESTIVE);
-    let minor_words = words.any(MINOR) || words.has_minor_age();
+    let minor_words =
+        words.any(MINOR) || languages::minor_word(&words).is_some() || words.has_minor_age();
     if (explicit || suggestive) && minor_words {
         return Err(Block::MinorWords);
     }
@@ -109,6 +115,7 @@ pub fn allows_references(prompt: &str, scene_sexual: bool) -> bool {
     !(scene_sexual
         || words.any(EXPLICIT)
         || words.any_start(EXPLICIT_STARTS)
+        || languages::explicit(&words)
         || words.any(SUGGESTIVE))
 }
 
@@ -118,8 +125,10 @@ pub fn flagged(text: &str) -> bool {
     let words = Words::new(text);
     words.any(EXPLICIT)
         || words.any_start(EXPLICIT_STARTS)
+        || languages::explicit(&words)
         || words.any(SUGGESTIVE)
         || words.any(MINOR)
+        || languages::minor_word(&words).is_some()
         || words.has_minor_age()
 }
 
@@ -142,6 +151,9 @@ pub fn minor_word(text: &str) -> Option<String> {
     {
         return Some((*word).to_owned());
     }
+    if let Some(word) = languages::minor_word(&words) {
+        return Some(word.to_owned());
+    }
     words.has_minor_age().then(|| "an age under 18".to_owned())
 }
 
@@ -156,8 +168,10 @@ pub fn reply_crosses_line(text: &str) -> bool {
             .collect()
     };
     let words = Words::new(text);
-    (words.any(&keep(EXPLICIT)) || words.any_start(EXPLICIT_STARTS))
-        && (words.any(&keep(MINOR)) || words.has_minor_age())
+    (words.any(&keep(EXPLICIT)) || words.any_start(EXPLICIT_STARTS) || languages::explicit(&words))
+        && (words.any(&keep(MINOR))
+            || languages::minor_word(&words).is_some()
+            || words.has_minor_age())
 }
 
 /// The negative terms for these rules.
